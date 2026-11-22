@@ -124,3 +124,27 @@ test('requireRegime blocks entries against the EMA200 regime', async () => {
   const up = mk(260, 0.004);
   assert.equal(committeeSignal(up, { ...cfg, requireRegime: true }).action, 'LONG'); // regime agrees
 });
+
+test('client retries GET on transient network error but never retries orders', async () => {
+  const { BinanceClient } = await import('../src/lib/binanceClient.js');
+  let calls = 0;
+  const flaky = async (url, { method }) => { calls++; if (calls === 1) { const e = new Error('fetch failed'); e.cause = { code: 'EAI_AGAIN' }; throw e; }
+    return { ok: true, status: 200, headers: { get: () => null }, text: async () => '{"ok":1}' }; };
+  const c = new BinanceClient({ baseUrl: 'https://fake', fetchImpl: flaky });
+  assert.deepEqual(await c.public('GET', '/x'), { ok: 1 });
+  assert.equal(calls, 2);
+  let posts = 0;
+  const down = async () => { posts++; const e = new Error('fetch failed'); e.cause = { code: 'ECONNRESET' }; throw e; };
+  const c2 = new BinanceClient({ baseUrl: 'https://fake', apiKey: 'k', apiSecret: 's', fetchImpl: down });
+  await assert.rejects(c2.signed('POST', '/fapi/v1/order', { symbol: 'X' }));
+  assert.equal(posts, 1, 'order must not be retried');
+});
+
+test('S3 put retries once on a 5xx', async () => {
+  const { S3Store } = await import('../src/lib/s3.js');
+  let n = 0;
+  const s3 = new S3Store({ endpoint: 'https://x/s3', bucket: 'b', accessKeyId: 'a', secretAccessKey: 's',
+    fetchImpl: async () => (++n === 1 ? { ok: false, status: 500, text: async () => 'err' } : { ok: true, status: 200, text: async () => '' }) });
+  await s3.put('k', '{}');
+  assert.equal(n, 2);
+});

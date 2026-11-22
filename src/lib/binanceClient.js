@@ -59,9 +59,19 @@ export class BinanceClient {
     const qs = p.toString();
     const url = `${this.baseUrl}${path}${qs ? '?' + qs : ''}`;
     const headers = this.apiKey ? { 'X-MBX-APIKEY': this.apiKey } : {};
-    let res;
-    try { res = await this.fetch(url, { method, headers, signal: AbortSignal.timeout(15000) }); }
-    catch (e) { throw new Error(`${this.baseUrl} 에 연결 실패 (${e.cause?.code ?? e.message}). 인터넷 연결, 방화벽, 또는 해당 국가/지역 접속 제한을 확인하세요.`); }
+    // Transient network failures (DNS hiccup, reset) and 5xx are retried for GET only.
+    // Orders (POST/DELETE) are never retried here: a retry could place a duplicate order.
+    const attempts = method === 'GET' ? 3 : 1;
+    let res, lastErr;
+    for (let a = 0; a < attempts; a++) {
+      if (a) await new Promise(r => setTimeout(r, a * 1500));
+      try {
+        res = await this.fetch(url, { method, headers, signal: AbortSignal.timeout(15000) });
+        if (method === 'GET' && res.status >= 500 && a < attempts - 1) { lastErr = new Error(`HTTP ${res.status}`); res = null; continue; }
+        break;
+      } catch (e) { lastErr = e; res = null; }
+    }
+    if (!res) throw new Error(`${this.baseUrl} 에 연결 실패 (${lastErr?.cause?.code ?? lastErr?.message}). 인터넷 연결, 방화벽, 또는 해당 국가/지역 접속 제한을 확인하세요.`);
     if (res.status === 451 || res.status === 403 && !this.apiKey)
       throw new BinanceError(res.status, null, '현재 위치(IP)에서 바이낸스 접속이 제한됩니다', path);
     if (res.status === 429 || res.status === 418) {

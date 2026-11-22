@@ -43,10 +43,20 @@ export class S3Store {
     return text;
   }
 
+  // PUT of the same content is idempotent, so retry transient failures (network, 5xx) once.
   async put(key, body, contentType = 'application/json') {
-    const { url, headers } = this.sign('PUT', key, body);
-    const res = await this.fetch(url, { method: 'PUT', headers: { ...headers, 'content-type': contentType }, body, signal: AbortSignal.timeout(15000) });
-    if (!res.ok) throw new Error(`S3 PUT ${key} → ${res.status} ${(await res.text()).slice(0, 150)}`);
+    let last;
+    for (let a = 0; a < 2; a++) {
+      if (a) await new Promise(r => setTimeout(r, 2000));
+      try {
+        const { url, headers } = this.sign('PUT', key, body);
+        const res = await this.fetch(url, { method: 'PUT', headers: { ...headers, 'content-type': contentType }, body, signal: AbortSignal.timeout(15000) });
+        if (res.ok) return;
+        last = new Error(`S3 PUT ${key} → ${res.status} ${(await res.text()).slice(0, 150)}`);
+        if (res.status < 500) break;
+      } catch (e) { last = e; }
+    }
+    throw last;
   }
 }
 
