@@ -131,3 +131,41 @@ test('dashboard: home-screen icon and manifest are public, data stays locked', a
   assert.equal((await fetch(base + '/api/all')).status, 401);
   srv.closeAllConnections?.(); srv.close();
 });
+
+test('dashboard remembers a logged-in device with a signed cookie', async () => {
+  const { deviceToken, deviceIssued } = await import('../src/dashboard.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dash-dev-'));
+  const srv = createDashboard({ dir, password: 'correct-horse-1' });
+  await new Promise(r => srv.listen(0, r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const basic = pw => ({ authorization: 'Basic ' + Buffer.from('u:' + pw).toString('base64') });
+  try {
+    // password login sets a long-lived, HttpOnly, Secure cookie
+    const r1 = await fetch(base + '/api/all', { headers: basic('correct-horse-1') });
+    assert.equal(r1.status, 200);
+    const set = r1.headers.get('set-cookie') || '';
+    assert.match(set, /^qd_dev=\d{13}\.[A-Za-z0-9_-]{43}; Max-Age=31536000; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+    const cookie = set.split(';')[0];
+    // next visit: cookie alone is enough, no re-issue within a day
+    const r2 = await fetch(base + '/api/all', { headers: { cookie } });
+    assert.equal(r2.status, 200);
+    assert.equal(r2.headers.get('set-cookie'), null);
+    // tampered, forged, expired cookies are rejected
+    const bad = cookie.slice(0, -2) + (cookie.endsWith('AA') ? 'BB' : 'AA');
+    assert.equal((await fetch(base + '/api/all', { headers: { cookie: bad } })).status, 401);
+    const other = 'qd_dev=' + deviceToken(Buffer.from('wrong-key'));
+    assert.equal((await fetch(base + '/api/all', { headers: { cookie: other } })).status, 401);
+    const key = Buffer.from('k');
+    const old = Date.now() - 366 * 86400e3;
+    assert.equal(deviceIssued(key, 'qd_dev=' + deviceToken(key, old)), 0);
+    assert.ok(deviceIssued(key, 'a=1; qd_dev=' + deviceToken(key)) > 0);
+    // a password change invalidates remembered devices
+    const srv2 = createDashboard({ dir, password: 'a-new-password-2' });
+    await new Promise(r => srv2.listen(0, r));
+    const r3 = await fetch(`http://127.0.0.1:${srv2.address().port}/api/all`, { headers: { cookie } });
+    assert.equal(r3.status, 401);
+    srv2.closeAllConnections?.(); srv2.close();
+    // wrong password still fails
+    assert.equal((await fetch(base + '/api/all', { headers: basic('nope-nope-nope') })).status, 401);
+  } finally { srv.closeAllConnections?.(); srv.close(); }
+});

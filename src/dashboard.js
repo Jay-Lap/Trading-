@@ -90,10 +90,26 @@ export async function proxyBinance(url, res, send, fetchImpl = globalThis.fetch)
 
 export function createDashboard(opts) { return http.createServer(createHandler(opts)); }
 
-export function createHandler({ dir, password, verify = null, startEquity = null, stopDrawdownPct = 35, beforeRead = null, staleMinutes = 3 }) {
+// "Remember this device": signed cookie (issued-at + HMAC). The key comes from the password itself,
+// so changing the password logs out every remembered device. Nothing is stored on the server.
+const DEVICE_COOKIE = 'qd_dev', DEVICE_DAYS = 365, DAY = 86400e3;
+export function deviceToken(key, issued = Date.now()) {
+  return `${issued}.${crypto.createHmac('sha256', key).update(`qd-device:${issued}`).digest('base64url')}`;
+}
+export function deviceIssued(key, cookieHeader = '', now = Date.now()) {
+  const m = new RegExp(`(?:^|;\\s*)${DEVICE_COOKIE}=(\\d{13})\\.([A-Za-z0-9_-]{43})(?:;|$)`).exec(cookieHeader);
+  if (!m || !key) return 0;
+  const issued = Number(m[1]);
+  if (issued > now + 60e3 || now - issued > DEVICE_DAYS * DAY) return 0;
+  const want = Buffer.from(deviceToken(key, issued).split('.')[1]), got = Buffer.from(m[2]);
+  return want.length === got.length && crypto.timingSafeEqual(want, got) ? issued : 0;
+}
+
+export function createHandler({ dir, password, verify = null, deviceKey = null, startEquity = null, stopDrawdownPct = 35, beforeRead = null, staleMinutes = 3 }) {
   if (!verify && (!password || password.length < 8)) throw new Error('DASHBOARD_PASSWORD(8자 이상)가 없어서 대시보드를 켜지 않습니다');
   const want = password ? crypto.createHash('sha256').update(password).digest() : null;
   const ok = verify ?? (pw => crypto.timingSafeEqual(crypto.createHash('sha256').update(pw).digest(), want));
+  const devKey = deviceKey ?? (password ? crypto.createHash('sha256').update(`qd-device-key:${password}`).digest() : null);
   const fails = new Map(); // ip -> { n, until }
   const html = fs.readFileSync(new URL('./dashboard.html', import.meta.url), 'utf8');
   // Home-screen icon + web app manifest: public (no data in them), so phones can fetch them without the login.
@@ -103,11 +119,20 @@ export function createHandler({ dir, password, verify = null, startEquity = null
     icons: [192, 512].map(n => ({ src: `/icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any' })) });
   const JS = Object.fromEntries(['common', 'live', 'board', 'risklab', 'factors'].map(n => [n, fs.readFileSync(new URL(`./dashboard/${n}.js`, import.meta.url), 'utf8')]));
 
+  // Returns 'password' | 'device' | false. A remembered device skips the login prompt.
   const authed = (req) => {
     const h = req.headers.authorization || '';
-    if (!h.startsWith('Basic ')) return false;
-    const pw = Buffer.from(h.slice(6), 'base64').toString('utf8').split(':').slice(1).join(':');
-    return ok(pw);
+    if (h.startsWith('Basic ')) {
+      const pw = Buffer.from(h.slice(6), 'base64').toString('utf8').split(':').slice(1).join(':');
+      if (ok(pw)) return 'password';
+    }
+    return deviceIssued(devKey, req.headers.cookie || '') ? 'device' : false;
+  };
+  const remember = (req, res) => { // issue on password login, renew once a day so an active device never expires
+    if (!devKey) return;
+    const issued = deviceIssued(devKey, req.headers.cookie || '');
+    if (issued && Date.now() - issued < DAY) return;
+    res.setHeader('Set-Cookie', `${DEVICE_COOKIE}=${deviceToken(devKey)}; Max-Age=${DEVICE_DAYS * 86400}; Path=/; HttpOnly; Secure; SameSite=Lax`);
   };
   const send = (res, code, body, type = 'text/plain; charset=utf-8', extra = {}) => {
     res.writeHead(code, {
@@ -128,13 +153,14 @@ export function createHandler({ dir, password, verify = null, startEquity = null
       const f = fails.get(ip);
       if (f && f.until > Date.now()) return send(res, 429, '비밀번호를 너무 많이 틀렸습니다. 15분 뒤 다시 시도하세요.');
       if (!authed(req)) {
-        if (req.headers.authorization) {
+        if (req.headers.authorization?.startsWith('Basic ')) {
           const n = (f?.n ?? 0) + 1;
           fails.set(ip, { n, until: n >= MAX_FAILS ? Date.now() + LOCK_MS : 0 });
         }
         return send(res, 401, '로그인이 필요합니다', 'text/plain; charset=utf-8', { 'WWW-Authenticate': 'Basic realm="trading-bot", charset="UTF-8"' });
       }
       fails.delete(ip);
+      remember(req, res);
       if (await routeQuantDesk(req, res, url, send, html)) return; // QuantDesk (only when QD_ENABLED=1)
       if (url.pathname === '/') return send(res, 200, html, 'text/html; charset=utf-8');
       if (url.pathname.startsWith('/bapi/')) return proxyBinance(url, res, send);
@@ -190,7 +216,7 @@ export async function bucketApp({ store, prefix, dir, envPassword, setupUntil = 
   let rec = null;
   try { rec = JSON.parse((await store.get(authKey)) || 'null'); } catch { rec = null; }
   const make = () => envPassword?.length >= 8 ? createHandler({ ...base, password: envPassword })
-    : rec ? createHandler({ ...base, verify: pw => checkHashed(rec, pw) }) : null;
+    : rec ? createHandler({ ...base, verify: pw => checkHashed(rec, pw), deviceKey: crypto.createHash('sha256').update(`qd-device-key:${rec.salt}:${rec.hash}`).digest() }) : null;
   let handler = make();
   const plain = (res, code, msg, type = 'text/plain; charset=utf-8') => {
     res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
