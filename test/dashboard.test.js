@@ -70,3 +70,37 @@ test('dashboard: separate app without password stays locked', async () => {
   assert.equal((await fetch(base + '/health')).status, 200);
   srv.close();
 });
+
+test('dashboard: first-visit setup sets a hashed password once, only inside the window', async () => {
+  const http = await import('node:http'), os = await import('node:os'), fsm = await import('node:fs'), pathm = await import('node:path');
+  const { bucketApp } = await import('../src/dashboard.js');
+  const files = {};
+  const store = { get: async k => files[k] ?? null, put: async (k, v) => { files[k] = v; } };
+  const dir = fsm.mkdtempSync(pathm.join(os.tmpdir(), 'setup-'));
+  const start = async (setupUntil) => {
+    const h = await bucketApp({ store, prefix: 'p', dir, setupUntil, log: () => {} });
+    const srv = http.createServer(h).listen(0); await new Promise(r => srv.once('listening', r));
+    return { srv, base: `http://127.0.0.1:${srv.address().port}` };
+  };
+  const closed = await start(Date.now() - 1);
+  assert.equal((await fetch(closed.base + '/')).status, 503);
+  closed.srv.close();
+
+  const { srv, base } = await start(Date.now() + 60e3);
+  assert.match(await (await fetch(base + '/')).text(), /비밀번호 정하기/);
+  const post = (pw, pw2) => fetch(base + '/setup', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ pw, pw2 }) });
+  assert.equal((await post('short', 'short')).status, 400);
+  assert.equal((await post('correct horse', 'different!!')).status, 400);
+  assert.equal((await post('correct horse', 'correct horse')).status, 200);
+  assert.ok(!files['p/dashboard-auth.json'].includes('correct horse'), 'only a hash is stored');
+  assert.equal((await post('another pass', 'another pass')).status, 405, 'setup cannot run twice');
+  const auth = pw => ({ headers: { authorization: 'Basic ' + Buffer.from('me:' + pw).toString('base64') } });
+  assert.equal((await fetch(base + '/', auth('wrong pass'))).status, 401);
+  assert.equal((await fetch(base + '/', auth('correct horse'))).status, 200);
+  srv.close();
+
+  const again = await start(Date.now() + 60e3); // restart: loads the hash from the bucket
+  assert.equal((await fetch(again.base + '/', auth('correct horse'))).status, 200);
+  assert.equal((await fetch(again.base + '/')).status, 401);
+  again.srv.close();
+});
