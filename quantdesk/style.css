@@ -269,3 +269,34 @@ dialog{width:min(94%,860px)}
 }
 .gWarn b,.gRule b{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:1px}
 .gWarn b{background:#3a3016;color:#f1d28a}.gRule b{background:#173a33;color:#8fe6cc}
+/* form controls: same height everywhere; iOS date inputs otherwise render taller and centred */
+input[type=date]{-webkit-appearance:none;appearance:none;box-sizing:border-box;text-align:left;line-height:normal;min-width:0}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=date]::-webkit-datetime-edit{padding:0}
+.forms{align-items:end}
+@media(max-width:640px){
+ /* 16px stops iOS from zooming in on tap; one height for every control */
+ :is(#view,#toolbar) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select),#toolbar button{font-size:16px!important;line-height:1.2!important;font-family:inherit!important;height:42px!important;min-height:42px;box-sizing:border-box;padding:0 12px!important}
+ input[type=file]{height:auto;font-size:13px}
+ .tools{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;width:100%;align-items:center}
+ .tools>small{display:none}
+ .tools>input[type=date],.tools>select,.tools>button{width:100%;margin:0}
+ .forms{grid-template-columns:1fr 1fr;gap:10px 12px}
+ .forms label{min-width:0}
+ table{font-size:12px}
+ th,td{padding:10px 6px}
+ .progress{width:44px;margin-right:6px}
+ .heat td{min-width:40px;padding:10px 4px;font-size:12px}
+ .scroll{-webkit-overflow-scrolling:touch}
+}
+.gHow{display:grid;gap:10px}
+.gHowc summary{display:flex;flex-direction:column;gap:3px;list-style:none;cursor:pointer;position:relative;padding-right:24px}
+.gHowc summary::-webkit-details-marker{display:none}
+.gHowc summary::after{content:'＋';position:absolute;right:0;top:2px;color:var(--muted)}.gHowc[open] summary::after{content:'－'}
+.gHowc summary b{font-size:16px;color:#eef4fb}.gHowc summary span{font-size:13px;color:#9fb3c8}
+.gHowc ol{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:8px}
+.gHowc li{background:#0f1720;border:1px solid #223041;border-radius:9px;padding:10px 12px}
+.gHowc li b{color:var(--green);font-size:14px}
+.text .gHowc li p{margin:4px 0 0;font-size:14px;line-height:1.65}
+.gHowc,.gNumc{margin-top:0}
+@media(max-width:640px){.forms button,.forms .primary{height:42px;min-height:42px;box-sizing:border-box}}
