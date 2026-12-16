@@ -14,6 +14,7 @@ import { entryContext } from './lib/context.js';
 import { ExchangeBroker, PaperBroker } from './bots/execution.js';
 import { ExitBot } from './bots/exit.js';
 import { Reporter } from './bots/reporter.js';
+import { marketSentiment } from './bots/sentiment.js';
 import { S3Store } from './lib/s3.js';
 
 const STOP_FILE = path.resolve(process.cwd(), 'STOP');
@@ -79,6 +80,7 @@ export async function tick(team) {
 
   // Pass 1: protect/close existing positions and collect fresh entry candidates.
   const candidates = [];
+  const fresh = []; // symbols whose candle closed this tick (sentiment is recorded for these at the end)
   const open = {}; // symbol -> 'LONG' | 'SHORT'
   for (const symbol of cfg.symbols) {
     const f = filters[symbol];
@@ -101,6 +103,7 @@ export async function tick(team) {
       const last = candles.at(-1);
       if (!last || r.state.lastCandle[symbol] === last.openTime) continue; // only act once per closed candle
       r.state.lastCandle[symbol] = last.openTime;
+      fresh.push(symbol);
 
       let sCfg = cfg;
       if (cfg.htfInterval && cfg.strategy === 'committee') {
@@ -160,6 +163,13 @@ export async function tick(team) {
       if (now) await exit.manage(symbol, now, f); // places exchange stop/TP, or flattens if it can't
     } catch (e) {
       r.error(`${symbol} 처리 중 오류: ${e.message}`);
+    }
+  }
+  // Record-only market sentiment, AFTER all trading work so it can never delay or block an order.
+  if (cfg.recordSentiment && data.source === 'futures') {
+    for (const symbol of fresh) {
+      try { r.sentiment(await marketSentiment(data.client, symbol, cfg.interval)); }
+      catch (e) { r.warn(`${symbol} 시장 심리 기록 실패 (매매와 무관): ${e.message}`); }
     }
   }
   if (broker.kind === 'paper') {

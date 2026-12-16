@@ -44,6 +44,7 @@ export function loadConfig({ env = true } = {}) {
     expandSymbols: (process.env.EXPAND_SYMBOLS || 'BTCUSDT,ETHUSDT,SOLUSDT').split(',').map(s => s.trim().toUpperCase()).filter(Boolean),
     liqExit: !['0', 'false', 'off', 'no'].includes((process.env.LIQ_EXIT || '1').toLowerCase()),
     liqDropPct: num('LIQ_DROP_PCT', 10),
+    recordSentiment: !['0', 'false', 'off', 'no'].includes((process.env.RECORD_SENTIMENT || '1').toLowerCase()),
     pollSeconds: num('POLL_SECONDS', 20),
     riskPerTradePct: num('RISK_PER_TRADE_PCT', 1),
     leverage: num('LEVERAGE', 3),

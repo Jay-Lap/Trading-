@@ -9,6 +9,7 @@ export class Reporter {
     this.statePath = path.join(dir, 'state.json');
     this.journalPath = path.join(dir, 'journal.jsonl');
     this.decisionsPath = path.join(dir, 'decisions.jsonl');
+    this.sentimentPath = path.join(dir, 'sentiment.jsonl');
     this.state = fs.existsSync(this.statePath) ? JSON.parse(fs.readFileSync(this.statePath, 'utf8')) : {};
     this.state.positions ??= {};
     this.state.lastCandle ??= {};
@@ -51,6 +52,11 @@ export class Reporter {
     fs.appendFileSync(this.decisionsPath, JSON.stringify({ time: new Date().toISOString(), ...obj }) + '\n');
     this.decisionsDirty = true;
   }
+  // Market sentiment snapshot (record only, never used for trading).
+  sentiment(obj) {
+    fs.appendFileSync(this.sentimentPath, JSON.stringify({ time: new Date().toISOString(), ...obj }) + '\n');
+    this.sentimentDirty = true;
+  }
 
   save() {
     const tmp = this.statePath + '.tmp';
@@ -64,10 +70,12 @@ export class Reporter {
 
   async restore() {
     if (!this.store) return false;
-    const [state, journal, decisions] = await Promise.all([
+    const [state, journal, decisions, sentiment] = await Promise.all([
       this.store.get(`${this.prefix}/state.json`), this.store.get(`${this.prefix}/journal.jsonl`),
-      this.store.get(`${this.prefix}/decisions.jsonl`).catch(() => null)]);
+      this.store.get(`${this.prefix}/decisions.jsonl`).catch(() => null),
+      this.store.get(`${this.prefix}/sentiment.jsonl`).catch(() => null)]);
     if (decisions) fs.writeFileSync(this.decisionsPath, decisions);
+    if (sentiment) fs.writeFileSync(this.sentimentPath, sentiment);
     if (state) {
       this.state = JSON.parse(state);
       this.state.positions ??= {};
@@ -80,9 +88,9 @@ export class Reporter {
 
   // Upload state (and journal if it changed). Never throws: storage trouble must not stop trading.
   async flush({ force = false } = {}) {
-    if (!this.store || (!this.dirty && !this.journalDirty && !this.decisionsDirty)) return;
+    if (!this.store || (!this.dirty && !this.journalDirty && !this.decisionsDirty && !this.sentimentDirty)) return;
     // State changes every tick (timestamps); upload it at most every 5 minutes unless something real happened.
-    if (!force && !this.journalDirty && !this.decisionsDirty && Date.now() - (this.lastFlush ?? 0) < 5 * 60e3) return;
+    if (!force && !this.journalDirty && !this.decisionsDirty && !this.sentimentDirty && Date.now() - (this.lastFlush ?? 0) < 5 * 60e3) return;
     this.lastFlush = Date.now();
     try {
       if (this.dirty) await this.store.put(`${this.prefix}/state.json`, JSON.stringify(this.state, null, 2));
@@ -90,7 +98,9 @@ export class Reporter {
         await this.store.put(`${this.prefix}/journal.jsonl`, fs.readFileSync(this.journalPath, 'utf8'), 'application/x-ndjson');
       if (this.decisionsDirty && fs.existsSync(this.decisionsPath))
         await this.store.put(`${this.prefix}/decisions.jsonl`, fs.readFileSync(this.decisionsPath, 'utf8'), 'application/x-ndjson');
-      this.dirty = false; this.journalDirty = false; this.decisionsDirty = false;
+      if (this.sentimentDirty && fs.existsSync(this.sentimentPath))
+        await this.store.put(`${this.prefix}/sentiment.jsonl`, fs.readFileSync(this.sentimentPath, 'utf8'), 'application/x-ndjson');
+      this.dirty = false; this.journalDirty = false; this.decisionsDirty = false; this.sentimentDirty = false;
     } catch (e) {
       this.warn(`기록 저장소(버킷) 업로드 실패, 다음 틱에 재시도: ${e.message}`);
     }
