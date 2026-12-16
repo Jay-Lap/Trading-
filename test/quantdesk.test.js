@@ -26,7 +26,7 @@ test('quantdesk: intraday session bars', () => { execFileSync('node', ['test_pro
 let py = null;
 try { execFileSync('python3', ['--version']); py = 'python3'; } catch { /* no python here */ }
 test('quantdesk: python companion (markets, free extras)', { skip: !py && 'python3 없음' }, () => {
-  for (const f of ['test_markets.py', 'test_extras.py']) execFileSync(py, [f], { cwd: dir, stdio: 'pipe', env: { PATH: process.env.PATH } });
+  for (const f of ['test_markets.py', 'test_extras.py', 'test_barra.py']) execFileSync(py, [f], { cwd: dir, stdio: 'pipe', env: { PATH: process.env.PATH } });
 });
 test('quantdesk: bridge is off unless QD_ENABLED=1', async () => {
   const { routeQuantDesk } = await import('../src/quantdesk/bridge.mjs');

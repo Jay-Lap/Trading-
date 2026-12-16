@@ -211,3 +211,8 @@ nav button{font-size:13px;gap:5px}
 .botBar i{position:absolute;top:-4px;width:2px;height:18px;background:#99a9bc;transform:translateX(-1px)}
 .botBar b{position:absolute;top:-3px;width:16px;height:16px;border-radius:50%;background:var(--blue);border:2px solid var(--bg);transform:translateX(-8px)}
 pre.report{white-space:pre-wrap;word-break:break-word;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--fg);background:#0c131b;border:1px solid var(--line);border-radius:8px;padding:14px;max-height:520px;overflow:auto;margin:0}
+.bxBar{display:inline-block;width:70px;height:7px;background:#1b2531;border-radius:4px;vertical-align:middle;overflow:hidden}.bxBar i{display:block;height:100%}
+.cmd input{height:32px;width:210px;background:#0c131b;border:1px solid var(--line);border-radius:7px;color:var(--fg);padding:0 10px;font:600 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em}
+.cmd input:focus{outline:0;border-color:var(--gold);box-shadow:0 0 0 2px rgba(237,184,107,.18)}
+.cmd input::placeholder{color:#6f8196}
+@media (max-width:860px){.cmd input{width:120px}}

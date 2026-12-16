@@ -1,6 +1,6 @@
 'use strict';
 const lab={date:'',n:60,capital:10000,current:[3000,3000,3000],plan:[3000,3000,1500],shock:[-5,-3,-2],bench:'btc'};
-function factorPage(){
+function factorPage3(){
  const last=day(Math.min(refs.last,...core.map(s=>book.get(s).at(-1).t)));
  const first=day(Math.max(refs.first+180*H,...core.map(s=>book.get(s)[0].t)));
  if(!lab.date||lab.date>last)lab.date=last;

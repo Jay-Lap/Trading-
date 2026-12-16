@@ -9,7 +9,7 @@ function pathSetting(key, fallback){
  return v
 }
 const priceRequest=/^\/public\/(?:api\/v3\/(?:ticker\/24hr|klines)|fapi\/v1\/(?:time|exchangeInfo|ticker\/24hr|premiumIndex|klines)|futures\/data\/(?:openInterestHist|globalLongShortAccountRatio|topLongShortPositionRatio))$/;
-const auxRequest=/^\/(?:extra\/(?:sentiment|scanner|options\/(?:BTC|ETH))|market\/(?:contracts|(?:chart|quote|crypto|chain|krx)\/[A-Za-z0-9._=-]{1,48}\/[A-Za-z0-9]{1,10})|intel\/(?:news|events|funds|world)|social|profile\/[a-zA-Z0-9_]{1,15}|stocks\/[A-Z0-9.-]{1,12}\/(?:1y|5d|5y))$/;
+const auxRequest=/^\/(?:extra\/(?:sentiment|scanner|options\/(?:BTC|ETH)|barra\/(?:model|stress))|market\/(?:contracts|(?:chart|quote|crypto|chain|krx)\/[A-Za-z0-9._=-]{1,48}\/[A-Za-z0-9]{1,10})|intel\/(?:news|events|funds|world)|social|profile\/[a-zA-Z0-9_]{1,15}|stocks\/[A-Z0-9.-]{1,12}\/(?:1y|5d|5y))$/;
 export async function routeQuantDesk(req,res,url,send,classic){
  if(process.env.QD_ENABLED!=='1'||req.method!=='GET')return false;
  const path=url.pathname;

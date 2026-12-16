@@ -1,5 +1,5 @@
 """QuantDesk 1.6 (Trading- edition). Serve the HTML and a fixed list of public Binance market-data reads."""
-import markets, argparse, intel, stocks, social, extras
+import markets, argparse, intel, stocks, social, extras, barra
 import json
 import re
 import webbrowser
@@ -53,6 +53,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get('Sec-Fetch-Site')=='cross-site' and self.path!='/':
             return self.reply(b'{}',404)
+        if self.path in ('/extra/barra/model','/extra/barra/stress'):
+            data,status=barra.serve(self.path[13:])
+            return self.reply(json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode(),status)
         if self.path.startswith('/extra/'):
             data,status=extras.serve(self.path[7:])
             return self.reply(json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode(),status)

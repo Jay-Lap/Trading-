@@ -12,7 +12,7 @@ for pattern in ('SOL','BTC','ETH','*'):
         items[s]=f.read_text(encoding='utf-8-sig')
 assert {'SOL','BTC','ETH'}<=set(items)
 s=(root/'template.html').read_text(encoding='utf8')
-for token,file in [('STYLE','style.css'),('ENGINE','engine.js'),('FEED','feed.js'),('LIVE','live.js'),('FACTORS','factors.js'),('BOARD','board.js'),('RISKLAB','risklab.js'),('DESK','desk.js'),('QUANT','quant.js'),('RADAR','radar.js'),('TERMINAL','terminal.js'),('PRODUCTS','products.js'),('UI','ui.js')]:
+for token,file in [('STYLE','style.css'),('ENGINE','engine.js'),('FEED','feed.js'),('LIVE','live.js'),('FACTORS','factors.js'),('BOARD','board.js'),('RISKLAB','risklab.js'),('BARRA','barra.js'),('DESK','desk.js'),('QUANT','quant.js'),('RADAR','radar.js'),('TERMINAL','terminal.js'),('PRODUCTS','products.js'),('UI','ui.js'),('CMD','cmd.js')]:
     s=s.replace('/*'+token+'*/',(root/file).read_text(encoding='utf8'))
 s=s.replace('__REF__',json.dumps((root/'reference.csv').read_text(encoding='utf8')).replace('<',r'\u003c'))
 for token,name in [('__STOCKS__','securities.json'),('__PEOPLE__','people.json')]:
