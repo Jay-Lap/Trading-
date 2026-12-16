@@ -219,3 +219,51 @@ pre.report{white-space:pre-wrap;word-break:break-word;font:13px/1.6 ui-monospace
 dialog{width:min(94%,860px)}
 .guideT{white-space:normal;text-align:left;font-size:13px;margin:6px 0 14px}.guideT th,.guideT td{text-align:left;padding:9px 10px;vertical-align:top;line-height:1.6}.guideT td:first-child{white-space:nowrap}
 .text ul{padding-left:18px}
+
+/* beginner manual: card layout, phone-first */
+#manual{padding:0;overflow:auto;overscroll-behavior:contain}
+.gHdr{position:sticky;top:0;z-index:3;background:var(--panel);border-bottom:1px solid #263445}
+#manual .gTop{padding:16px 22px 4px;margin:0}
+#manual .gTop h2{margin:0;font-size:19px}
+#manual .gBody{padding:4px 22px 26px}
+.gJump{display:flex;gap:7px;overflow-x:auto;padding:8px 22px 12px;scrollbar-width:none}
+.gJump::-webkit-scrollbar{display:none}
+.gJump a{flex:none;padding:7px 13px;border-radius:999px;background:#18242f;border:1px solid #2b3b4c;color:#cfe0f2;font-size:13px;text-decoration:none}
+.gSafe{background:#13261f;border:1px solid #24493b;border-radius:11px;padding:12px 14px;color:#cfeee0!important;font-size:14px!important;line-height:1.6!important}
+.gSec{scroll-margin-top:118px;margin-top:26px}
+.gSec h3{display:flex;align-items:center;gap:10px;font-size:18px;margin:0 0 4px!important}
+.gNum{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--green);color:#071510;font:700 14px Arial;flex:none}
+.text .gSub{margin:2px 0 12px;color:var(--muted);font-size:13px}
+.gSteps{list-style:none;padding:0;margin:0;display:grid;gap:10px;counter-reset:st}
+.gSteps li,.gCard{background:#141e29;border:1px solid #243243;border-radius:12px;padding:13px 15px;counter-increment:st}
+.gSteps li .gHead b::before{content:counter(st) ". ";color:var(--green)}
+.gHead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.gHead b{font-size:15px;color:#eef4fb}
+.gWhere{font-size:12px;color:#9fb3c8;background:#1c2a38;padding:3px 9px;border-radius:6px}
+.text .gSteps p,.text .gCard p{margin:7px 0 0;font-size:14px;line-height:1.65}
+.text .gWarn{color:#f1d28a!important;font-size:13px!important}
+.gGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;align-items:start}
+.gTag{font-size:12px;padding:3px 9px;border-radius:999px;background:#1f2b38;color:#b9c8d8;white-space:nowrap}
+.gTag.hot{background:var(--green);color:#071510;font-weight:600}.gTag.mid{background:#1d3a35;color:#8fe6cc}.gTag.low{background:#2d2a1d;color:#e5cf8f}
+.gNumc{margin:0}.gNumc summary{display:flex;align-items:center;gap:9px;list-style:none;color:#eef4fb;font-size:15px}
+.gNumc summary::-webkit-details-marker{display:none}
+.gNumc summary::after{content:'＋';margin-left:auto;color:var(--muted)}.gNumc[open] summary::after{content:'－'}
+.gNumc[open] summary{margin-bottom:0}
+.gGrp{font-size:11px;padding:2px 7px;border-radius:5px;background:#1c2a38;color:#9fb3c8}
+.text .gRule{color:#8fe6cc!important}
+.gCmds{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.gCmds div{background:#141e29;border:1px solid #243243;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.gCmds code{font:600 14px ui-monospace,Menlo,monospace;color:#c6dcff}.gCmds span{font-size:13px;color:#aebdd0}
+.gAsk{display:grid;gap:9px}
+.gAsk div{background:#141e29;border-left:3px solid var(--green);border-radius:4px 12px 12px 4px;padding:11px 14px}
+.text .gAsk p{margin:0;font-size:14px;line-height:1.6}.text .gAsk .gQ{color:#eef4fb;font-weight:600;margin-bottom:3px}
+.text .gNote{background:#16232f;border-radius:10px;padding:11px 14px;font-size:13px}
+.gList li{margin-bottom:6px;font-size:14px!important}
+.gTech{margin-top:30px;border-top:1px solid #263445;padding-top:14px}
+@media(max-width:640px){
+ #manual{width:100%;max-width:100%;height:100dvh;max-height:100dvh;margin:0;border-radius:0;border:0}
+ #manual .gTop{padding:14px 16px 2px}#manual .gBody{padding:0 16px 40px}
+ .gJump{padding:8px 16px 11px}.gSec{scroll-margin-top:112px}
+ .gGrid{grid-template-columns:1fr}
+ .gCmds{grid-template-columns:1fr 1fr}
+}
