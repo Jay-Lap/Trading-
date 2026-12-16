@@ -7,3 +7,5 @@ data/paper/bot.log
 STOP
 research/sol4h/data/
 research/.cache/
+quantdesk/QuantDesk.html
+quantdesk/__pycache__/

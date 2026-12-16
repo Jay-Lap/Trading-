@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { routeQuantDesk } from './quantdesk/bridge.mjs';
 
 const MAX_FAILS = 10, LOCK_MS = 15 * 60e3;
 
@@ -127,6 +128,7 @@ export function createHandler({ dir, password, verify = null, startEquity = null
         return send(res, 401, '로그인이 필요합니다', 'text/plain; charset=utf-8', { 'WWW-Authenticate': 'Basic realm="trading-bot", charset="UTF-8"' });
       }
       fails.delete(ip);
+      if (await routeQuantDesk(req, res, url, send, html)) return; // QuantDesk (only when QD_ENABLED=1)
       if (url.pathname === '/') return send(res, 200, html, 'text/html; charset=utf-8');
       if (url.pathname.startsWith('/bapi/')) return proxyBinance(url, res, send);
       const js = /^\/js\/(common|live|board|risklab|factors)\.js$/.exec(url.pathname);

@@ -1,0 +1,18 @@
+# Dashboard app (team-bot-dashboard): the existing read-only dashboard + QuantDesk.
+# No exchange keys here — it only reads the records the bot uploads to the bucket.
+FROM node:22-alpine3.23 AS node-runtime
+FROM python:3.12-alpine3.23
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-runtime /usr/lib/libstdc++.so.6* /usr/lib/
+COPY --from=node-runtime /usr/lib/libgcc_s.so.1 /usr/lib/
+RUN node --version && python3 -c "import ssl; assert ssl.create_default_context().get_ca_certs()"
+WORKDIR /app
+COPY --chown=1000:1000 package.json ./
+COPY --chown=1000:1000 src ./src
+COPY --chown=1000:1000 quantdesk ./quantdesk
+RUN python3 quantdesk/build.py && rm -rf quantdesk/test* quantdesk/data quantdesk/reference.csv quantdesk/securities.json \
+ && mkdir -p /app/data && chown -R 1000:1000 /app/data /app/quantdesk
+USER 1000:1000
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PORT=8080 QD_ENABLED=1 QD_HOME=0 QD_PATH=/quant
+EXPOSE 8080
+CMD ["python3", "quantdesk/run-dashboard.py"]
