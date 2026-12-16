@@ -111,4 +111,9 @@ onpod app env set binance-team-bot MODE=testnet BINANCE_API_KEY=데모키 BINANC
 ## 2026-12-16 반영
 - 시장 심리 기록: 4시간마다 `sentiment.jsonl` (펀딩비·OI·개인/큰손 롱 비율·테이커 비율). 매매에 영향 없음. 끄기: `RECORD_SENTIMENT=0`.
 - 위험 분석(Barra 방식): 새 캔들마다 BTC/ETH/SOL 상관·변동성 계산 → `status.json` 의 `book`. 직접 보기: `npm run riskcheck`.
-- 대시보드 코드는 들어 있지만 꺼져 있음 (`DASHBOARD_PORT`·`DASHBOARD_PASSWORD` 없으면 안 켜짐). 켜려면 앱 형태를 포트가 있는 웹앱으로 바꿔야 함.
+- 성과 지표: 일일 보고서 6번 항목 (승률·손익비·낙폭, 30일 뒤 샤프·소르티노·월별 수익).
+- 대시보드: 별도 무료 웹앱 `team-bot-dashboard` (https://team-bot-dashboard.onpod.ai). 바이낸스 키 없음, 버킷 `trading-bot/live/` 을 1분마다 복사해서 보여 줌.
+  봇은 5분마다 `status.json` 을 버킷에 올림. 비밀번호가 없으면 잠김(503). 비밀번호 넣기(본인이 직접):
+  `onpod app env set team-bot-dashboard DASHBOARD_PASSWORD=8자이상비밀번호`
+  30분 안 보면 잠들고(비용 0), 접속하면 몇 초 뒤 깨어남.
+- 연구 도구: `npm run quant -- perf|lookahead|montecarlo|stability|volsize [SYMBOL]` (실계좌와 무관).
