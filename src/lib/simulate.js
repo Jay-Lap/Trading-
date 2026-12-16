@@ -61,18 +61,23 @@ function htfAt(list, decisionTime) {
   return ans && Number.isFinite(ans.conviction) ? ans.conviction : undefined;
 }
 
-export function backtestPortfolio(series, cfg, filtersBy, { startEquity = 1000, window = 500, htf = null, tradeFrom = 0 } = {}) {
+// Research options (all optional, defaults keep the old behaviour):
+//   entryFilter(symbol, nextBarOpenTime, side ±1) -> { mult: 0..1, reason }  scales/blocks NEW entries only
+//   fundingBy: { SYMBOL: Map(barOpenTime -> settled rate) }  charges funding to positions held through a settlement
+//   tradeTo: stop opening new trades at/after this time (positions still run to the end of the data)
+export function backtestPortfolio(series, cfg, filtersBy, { startEquity = 1000, window = 500, htf = null, tradeFrom = 0, tradeTo = Infinity, entryFilter = null, fundingBy = null } = {}) {
   const syms = Object.keys(series);
   const idx = Object.fromEntries(syms.map(s => [s, new Map(series[s].map((c, i) => [c.openTime, i]))]));
   const times = [...new Set(syms.flatMap(s => series[s].map(c => c.openTime)))].sort((a, b) => a - b);
   let equity = startEquity, peak = startEquity, maxDD = 0;
   const pos = {}, trades = [], perSym = Object.fromEntries(syms.map(s => [s, { n: 0, pnl: 0 }]));
-  let blocked = 0;
+  let blocked = 0, fundingPaid = 0;
+  const filtered = {}, curve = [];
   const close = (s, price, reason) => {
     const p = pos[s];
     const pnl = (price - p.entry) * p.qty - Math.abs(p.qty) * price * FEE;
     equity += pnl; perSym[s].n++; perSym[s].pnl += pnl;
-    trades.push({ symbol: s, side: p.qty > 0 ? 'LONG' : 'SHORT', entryTime: p.time, entry: p.entry, exitTime: lastTime, exit: price, qty: Math.abs(p.qty), pnl,
+    trades.push({ symbol: s, side: p.qty > 0 ? 'LONG' : 'SHORT', entryTime: p.time, entry: p.entry, exitTime: lastTime, exit: price, qty: Math.abs(p.qty), pnl, funding: p.funding ?? 0, mult: p.mult ?? 1,
       pnlPct: pnl / p.equityAtEntry * 100, bars: Math.round((lastTime - p.time) / (4 * 3600e3)), reason, ctx: p.ctx });
     delete pos[s];
   };
@@ -86,6 +91,8 @@ export function backtestPortfolio(series, cfg, filtersBy, { startEquity = 1000, 
       if (i === undefined) continue;
       const c = series[s][i];
       lastClose[s] = c.close; lastTime = c.closeTime;
+      const rate = fundingBy?.[s]?.get(t);
+      if (pos[s] && rate) { const fee = pos[s].qty * c.open * rate; equity -= fee; fundingPaid += fee; pos[s].funding = (pos[s].funding ?? 0) + fee; }
       const p = pos[s];
       if (p) {
         const L = p.qty > 0;
@@ -98,7 +105,7 @@ export function backtestPortfolio(series, cfg, filtersBy, { startEquity = 1000, 
       if (sig.action === 'HOLD') continue;
       if (pos[s] && (pos[s].qty > 0) === (sig.action === 'LONG')) continue;
       if (pos[s]) close(s, c.close, 'reverse');
-      if (t >= tradeFrom) cands.push({ symbol: s, sig, close: c.close, time: c.closeTime, ctx: entryContext(series[s].slice(Math.max(0, i - 30), i + 1), sig) });
+      if (t >= tradeFrom && t < tradeTo) cands.push({ symbol: s, sig, close: c.close, time: c.closeTime, ctx: entryContext(series[s].slice(Math.max(0, i - 30), i + 1), sig) });
     }
     const eff = cfg.autoTiers ? applyTier(cfg, equity, tierState).cfg : cfg;
     for (const { symbol: s, sig, close: px, time: ct, ctx } of rankCandidates(cands)) {
@@ -107,17 +114,33 @@ export function backtestPortfolio(series, cfg, filtersBy, { startEquity = 1000, 
       if (!allowEntry(sig.action, open, eff).ok) { blocked++; continue; }
       const z = sizePosition({ signal: sig, equity, filters: filtersBy[s], cfg: eff });
       if (!z.ok) continue;
-      equity -= z.qty * px * FEE;
-      pos[s] = { qty: sig.action === 'LONG' ? z.qty : -z.qty, entry: px, stop: sig.stop, tp: sig.takeProfit, time: ct, ctx, equityAtEntry: equity };
+      let qty = z.qty, mult = 1;
+      if (entryFilter) {
+        const f = entryFilter(s, ct + 1, sig.action === 'LONG' ? 1 : -1);
+        mult = f.mult;
+        if (!(mult > 0)) { filtered[f.reason] = (filtered[f.reason] ?? 0) + 1; continue; }
+        if (mult < 1) {
+          const step = Number(filtersBy[s].stepSize);
+          qty = Math.floor(z.qty * mult / step + 1e-9) * step;
+          if (qty * px < filtersBy[s].minNotional) { filtered.TOO_SMALL = (filtered.TOO_SMALL ?? 0) + 1; continue; }
+          filtered[f.reason] = (filtered[f.reason] ?? 0) + 1;
+        }
+      }
+      equity -= qty * px * FEE;
+      pos[s] = { qty: sig.action === 'LONG' ? qty : -qty, entry: px, stop: sig.stop, tp: sig.takeProfit, time: ct, ctx, equityAtEntry: equity, mult };
     }
     const mtm = equity + Object.entries(pos).reduce((a, [s, p]) => a + (lastClose[s] - p.entry) * p.qty, 0);
-    peak = Math.max(peak, mtm);
-    maxDD = Math.max(maxDD, (peak - mtm) / peak);
+    if (t >= tradeFrom) {
+      peak = Math.max(peak, mtm);
+      maxDD = Math.max(maxDD, (peak - mtm) / peak);
+      curve.push({ t, mtm, exposed: Object.keys(pos).length > 0 });
+    }
   }
   for (const s of Object.keys(pos)) close(s, lastClose[s], 'end');
   const wins = trades.filter(t => t.pnl > 0).length;
   return { startEquity, endEquity: equity, returnPct: (equity / startEquity - 1) * 100, trades: trades.length,
-    winRatePct: trades.length ? wins / trades.length * 100 : 0, maxDrawdownPct: maxDD * 100, blocked, perSymbol: perSym, list: trades };
+    winRatePct: trades.length ? wins / trades.length * 100 : 0, maxDrawdownPct: maxDD * 100, blocked, perSymbol: perSym, list: trades,
+    filtered, fundingPaid, curve };
 }
 
 // Precompute higher-timeframe committee conviction for each closed HTF candle.
