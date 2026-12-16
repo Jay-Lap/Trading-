@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>트레이딩 봇 현황</title>
+<title>트레이딩 데스크</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#16181d;--mute:#667085;--line:#e4e7ec;--up:#0f9d58;--down:#d93025;--warn:#b54708;--warnbg:#fff7e6;--accent:#2f6fed;--chip:#eef2f7}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a21;--ink:#e8eaee;--mute:#98a2b3;--line:#262b35;--up:#34c77b;--down:#ff6b5e;--warn:#f5b54a;--warnbg:#2a2113;--accent:#6f9bff;--chip:#222733}}
@@ -41,11 +41,42 @@ svg{width:100%;height:auto;display:block}
 select{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 pre{white-space:pre-wrap;background:var(--chip);padding:12px;border-radius:10px;font-size:13px;max-height:420px;overflow:auto}
 .note{font-size:12px;color:var(--mute);margin-top:8px}
+.tabs{display:flex;gap:4px;overflow-x:auto;padding:8px 16px 0;max-width:1100px;margin:0 auto}
+.tabs button{font:inherit;font-size:14px;border:0;background:none;color:var(--mute);padding:8px 12px;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.tab{display:none}.tab.on{display:grid}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+input{font:inherit;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-width:0}
+#lvSym{width:130px;text-transform:uppercase}
+.seg{display:flex;flex-wrap:wrap;gap:2px;background:var(--chip);border-radius:9px;padding:2px}
+.seg button{font:inherit;font-size:12.5px;border:0;background:none;color:var(--mute);padding:4px 7px;border-radius:7px;cursor:pointer}
+.seg button.on{background:var(--card);color:var(--ink);font-weight:600}
+.btn{font:inherit;font-size:14px;border:0;border-radius:9px;padding:7px 12px;background:var(--accent);color:#fff;cursor:pointer}
+.btn.ghost{background:var(--chip);color:var(--ink)}.btn.sm{font-size:12px;padding:3px 8px;background:var(--chip);color:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.card{font:inherit;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;color:var(--ink);min-width:0}
+.card.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.card span{font-size:12px;color:var(--mute);display:block}.card b{font-size:18px;display:block;font-variant-numeric:tabular-nums}.card em{font-style:normal;font-size:13px}
+.quote{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
+.quote div{background:var(--chip);border-radius:10px;padding:8px 10px}.quote span{font-size:12px;color:var(--mute);display:block}.quote b{font-variant-numeric:tabular-nums}
+canvas.chart{width:100%;display:block}
+.feed{max-height:260px;overflow:auto;font-size:13.5px;font-variant-numeric:tabular-nums}.feed div{padding:4px 0;border-bottom:1px solid var(--line)}
+.board table{min-width:640px}.board th.sort{cursor:pointer;user-select:none}
+.star{font-size:16px;border:0;background:none;color:var(--mute);cursor:pointer;padding:0}.star.on{color:#f5b301}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.chip{background:var(--chip);border-radius:999px;padding:3px 6px 3px 10px;font-size:13px}
+.chip button{border:0;background:none;color:var(--mute);cursor:pointer;font-size:14px}
+.chk{font-size:14px;display:flex;gap:4px;align-items:center}
+.flgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:12px}
+.flgrid h3{font-size:13px;margin:0 0 6px;color:var(--mute)}.flgrid label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;margin:5px 0}
+.flgrid input,.flgrid select{width:120px}
+ul.list{margin:0;padding-left:18px;font-size:14px}ul.list li{margin:6px 0}
+@media (max-width:600px){.tabs{padding:6px 8px 0}.tabs button{padding:8px 9px}.card b{font-size:15px}.cards{gap:6px}.card{padding:8px}}
 </style>
 </head>
 <body>
-<header><h1>📈 트레이딩 봇 현황</h1><span id="mode" class="pill">-</span><span id="alive" class="pill">불러오는 중</span><span id="upd" class="pill">-</span></header>
-<main>
+<header><h1>📈 트레이딩 데스크</h1><span id="mode" class="pill">-</span><span id="alive" class="pill">불러오는 중</span><span id="upd" class="pill">-</span></header>
+<nav class="tabs" id="tabs"><button data-t="bot" class="on">🤖 봇</button><button data-t="live">📈 실시간</button><button data-t="board">📋 마켓 보드</button><button data-t="factor">🧮 팩터 분석</button></nav>
+<main class="tab on" id="tab-bot">
   <div class="kpis" id="kpis"></div>
   <div id="alerts"></div>
   <section><h2>지금 포지션</h2><div id="positions"></div></section>
@@ -60,6 +91,10 @@ pre{white-space:pre-wrap;background:var(--chip);padding:12px;border-radius:10px;
   <section><h2>일일 보고서</h2><select id="repSel"></select><pre id="rep" class="mute">보고서를 고르세요</pre></section>
   <p class="note">보기 전용 화면입니다. 여기서는 주문이나 설정 변경을 할 수 없습니다. 1분마다 자동으로 새로 고칩니다.</p>
 </main>
+<main class="tab" id="tab-live"></main>
+<main class="tab" id="tab-board"></main>
+<main class="tab" id="tab-factor"></main>
+<p class="note" style="text-align:center;padding:0 16px 24px">시세·포지션 통계는 바이낸스 공개 자료를 브라우저가 직접 조회합니다 (키 없음, 주문 불가).</p>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -183,7 +218,7 @@ $('repSel').onchange=e=>loadReport(e.target.value);
 async function refresh(){
   try{
     const r=await fetch('/api/all',{cache:'no-store'}); if(!r.ok)throw new Error(r.status);
-    const d=await r.json();
+    const d=await r.json(); window.lastStatus=d.status;
     $('mode').textContent=(d.status?.mode||'-').toUpperCase(); $('mode').className='pill '+(d.status?.mode==='live'?'live':'');
     const age=d.status?(Date.now()-Date.parse(d.status.time))/60000:1e9;
     const lim=d.staleMinutes||3;
@@ -194,6 +229,19 @@ async function refresh(){
   }catch(e){$('alive').textContent='⚠️ 연결 실패';$('alive').className='pill bad'}
 }
 refresh(); setInterval(refresh,60000);
+// Tabs: market modules load only when first opened.
+const loaded={};
+const MOD={live:'/js/live.js',board:'/js/board.js',factor:'/js/risklab.js'};
+function openTab(t){
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  document.querySelectorAll('main.tab').forEach(m=>m.classList.toggle('on',m.id==='tab-'+t));
+  try{localStorage.setItem('qd.tab',t)}catch{}
+  if(MOD[t]&&!loaded[t]){loaded[t]=true;const el=$('tab-'+t);el.innerHTML='<section class="empty">불러오는 중…</section>';
+    import(MOD[t]).then(m=>m.init(el,{getStatus:()=>window.lastStatus})).catch(e=>{el.innerHTML='<section class="warnbox">불러오기 실패: '+esc(e.message)+'</section>';loaded[t]=false});}
+}
+$('tabs').onclick=e=>{const t=e.target.closest('button')?.dataset.t;if(t)openTab(t)};
+let first='bot';try{first=localStorage.getItem('qd.tab')||'bot'}catch{}
+openTab(MOD[first]||first==='bot'?first:'bot');
 </script>
 </body>
 </html>

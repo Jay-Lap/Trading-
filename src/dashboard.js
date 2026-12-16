@@ -68,6 +68,25 @@ export function checkHashed(rec, pw) {
   try { return crypto.timingSafeEqual(crypto.scryptSync(pw, Buffer.from(rec.salt, 'hex'), 32), Buffer.from(rec.hash, 'hex')); } catch { return false; }
 }
 
+// Same-origin fallback for the market tabs when the browser cannot reach Binance directly.
+// Public, read-only endpoints only; nothing signed, no keys.
+const BAPI = /^\/bapi(\/fapi\/v1\/(time|exchangeInfo|klines|ticker\/24hr|premiumIndex|openInterest)|\/futures\/data\/(openInterestHist|globalLongShortAccountRatio|topLongShortPositionRatio))$/;
+const bcache = new Map();
+export async function proxyBinance(url, res, send, fetchImpl = globalThis.fetch) {
+  const m = BAPI.exec(url.pathname);
+  if (!m || url.search.length > 300) return send(res, 404, '허용되지 않은 경로');
+  const target = `https://fapi.binance.com${m[1]}${url.search}`;
+  const ttl = m[1].includes('exchangeInfo') ? 10 * 60e3 : m[1].includes('ticker/24hr') || m[1].includes('premiumIndex') ? 15e3 : 3e3;
+  const hit = bcache.get(target);
+  if (hit && Date.now() - hit.at < ttl) return send(res, hit.status, hit.body, 'application/json; charset=utf-8');
+  try {
+    const r = await fetchImpl(target, { signal: AbortSignal.timeout(10000) });
+    const body = await r.text();
+    if (r.ok) { bcache.set(target, { at: Date.now(), status: r.status, body }); if (bcache.size > 500) bcache.delete(bcache.keys().next().value); }
+    return send(res, r.status, body, 'application/json; charset=utf-8');
+  } catch { return send(res, 502, '{"msg":"바이낸스 연결 실패"}', 'application/json; charset=utf-8'); }
+}
+
 export function createDashboard(opts) { return http.createServer(createHandler(opts)); }
 
 export function createHandler({ dir, password, verify = null, startEquity = null, stopDrawdownPct = 35, beforeRead = null, staleMinutes = 3 }) {
@@ -76,6 +95,7 @@ export function createHandler({ dir, password, verify = null, startEquity = null
   const ok = verify ?? (pw => crypto.timingSafeEqual(crypto.createHash('sha256').update(pw).digest(), want));
   const fails = new Map(); // ip -> { n, until }
   const html = fs.readFileSync(new URL('./dashboard.html', import.meta.url), 'utf8');
+  const JS = Object.fromEntries(['common', 'live', 'board', 'risklab', 'factors'].map(n => [n, fs.readFileSync(new URL(`./dashboard/${n}.js`, import.meta.url), 'utf8')]));
 
   const authed = (req) => {
     const h = req.headers.authorization || '';
@@ -86,7 +106,7 @@ export function createHandler({ dir, password, verify = null, startEquity = null
   const send = (res, code, body, type = 'text/plain; charset=utf-8', extra = {}) => {
     res.writeHead(code, {
       'Content-Type': type, 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:", ...extra,
+      'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://fapi.binance.com wss://fstream.binance.com; frame-ancestors 'none'", ...extra,
     });
     res.end(body);
   };
@@ -108,6 +128,9 @@ export function createHandler({ dir, password, verify = null, startEquity = null
       }
       fails.delete(ip);
       if (url.pathname === '/') return send(res, 200, html, 'text/html; charset=utf-8');
+      if (url.pathname.startsWith('/bapi/')) return proxyBinance(url, res, send);
+      const js = /^\/js\/(common|live|board|risklab|factors)\.js$/.exec(url.pathname);
+      if (js) return send(res, 200, JS[js[1]], 'text/javascript; charset=utf-8');
       if (beforeRead && url.pathname.startsWith('/api/')) await beforeRead();
       if (url.pathname === '/api/all') return send(res, 200, JSON.stringify({ ...collect(dir, { startEquity, stopDrawdownPct }), staleMinutes }), 'application/json; charset=utf-8');
       if (url.pathname === '/api/report') {

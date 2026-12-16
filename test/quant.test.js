@@ -62,3 +62,23 @@ test('risk: volatility scaling is off unless configured', () => {
   assert.equal(z.ok, true);
   assert.ok(Math.abs(z.riskUsdt - 20 * 6 / 8) < 0.05);
 });
+
+test('factors: recovers loadings on synthetic data and risk scales with size', async () => {
+  const { alignReturns, buildFactors, bookRisk, historicalVaR } = await import('../src/dashboard/factors.js');
+  let x = 5; const rnd = () => ((x = (x * 1103515245 + 12345) % 2147483648) / 2147483648 - 0.5) * 0.04;
+  const n = 260, syms = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'AAAUSDT', 'BBBUSDT', 'CCCUSDT', 'DDDUSDT'];
+  const px = Object.fromEntries(syms.map(s => [s, [100]]));
+  for (let t = 1; t < n; t++) {
+    const m = rnd(), alt = rnd() * 0.5;
+    for (const s of syms) { const beta = s === 'BTCUSDT' ? 1 : s === 'SOLUSDT' ? 1.3 : 0.9; const r = s === 'BTCUSDT' ? m : beta * m + alt + rnd() * 0.3; px[s].push(px[s].at(-1) * Math.exp(r)); }
+  }
+  const closesBy = Object.fromEntries(syms.map(s => [s, px[s].map((c, i) => ({ t: i * 864e5, close: c }))]));
+  const al = alignReturns(closesBy);
+  const m = buildFactors(al, { window: 180, peers: ['AAAUSDT', 'BBBUSDT', 'CCCUSDT', 'DDDUSDT'] });
+  assert.ok(Math.abs(m.loads.SOLUSDT.b.MKT - 1.3) < 0.15, `SOL beta ${m.loads.SOLUSDT.b.MKT}`);
+  const a = bookRisk(m, { SOLUSDT: 3000 }, 10000), b = bookRisk(m, { SOLUSDT: 1500 }, 10000);
+  assert.ok(Math.abs(a.dailyVolUsdt / b.dailyVolUsdt - 2) < 1e-9);
+  const sum = Object.values(a.contributionPct).reduce((s, v) => s + v, 0);
+  assert.ok(Math.abs(sum - 100) < 1e-6);
+  assert.ok(historicalVaR(al, { SOLUSDT: 3000 }).var > 0);
+});

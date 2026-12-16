@@ -104,3 +104,17 @@ test('dashboard: first-visit setup sets a hashed password once, only inside the 
   assert.equal((await fetch(again.base + '/')).status, 401);
   again.srv.close();
 });
+
+test('dashboard: Binance proxy allows only public read endpoints', async () => {
+  const { proxyBinance } = await import('../src/dashboard.js');
+  const calls = [];
+  const fake = async u => { calls.push(u); return { ok: true, status: 200, text: async () => '[]' }; };
+  const out = [];
+  const send = (res, code, body) => out.push([code, body]);
+  await proxyBinance(new URL('http://x/bapi/fapi/v1/klines?symbol=SOLUSDT&interval=4h&limit=2'), null, send, fake);
+  await proxyBinance(new URL('http://x/bapi/fapi/v1/order?symbol=SOLUSDT'), null, send, fake);
+  await proxyBinance(new URL('http://x/bapi/fapi/v2/account'), null, send, fake);
+  await proxyBinance(new URL('http://x/bapi/futures/data/openInterestHist?symbol=SOLUSDT&period=5m&limit=49'), null, send, fake);
+  assert.deepEqual(out.map(o => o[0]), [200, 404, 404, 200]);
+  assert.deepEqual(calls, ['https://fapi.binance.com/fapi/v1/klines?symbol=SOLUSDT&interval=4h&limit=2', 'https://fapi.binance.com/futures/data/openInterestHist?symbol=SOLUSDT&period=5m&limit=49']);
+});
