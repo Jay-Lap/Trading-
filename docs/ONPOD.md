@@ -107,3 +107,8 @@ onpod app env set binance-team-bot MODE=testnet BINANCE_API_KEY=데모키 BINANC
   선물 1시간봉 3년: 20% 기준 2일(모두 주말), 10% 기준 0일.
 - 바이낸스 조회(GET)는 네트워크 일시 오류·5xx 때 최대 2번 재시도 (주문 POST/DELETE 는 중복 위험 때문에 재시도 안 함).
 - 버킷 업로드는 일시 오류 때 2초 후 한 번 재시도.
+
+## 2026-12-16 반영
+- 시장 심리 기록: 4시간마다 `sentiment.jsonl` (펀딩비·OI·개인/큰손 롱 비율·테이커 비율). 매매에 영향 없음. 끄기: `RECORD_SENTIMENT=0`.
+- 위험 분석(Barra 방식): 새 캔들마다 BTC/ETH/SOL 상관·변동성 계산 → `status.json` 의 `book`. 직접 보기: `npm run riskcheck`.
+- 대시보드 코드는 들어 있지만 꺼져 있음 (`DASHBOARD_PORT`·`DASHBOARD_PASSWORD` 없으면 안 켜짐). 켜려면 앱 형태를 포트가 있는 웹앱으로 바꿔야 함.
