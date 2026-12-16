@@ -118,3 +118,16 @@ test('dashboard: Binance proxy allows only public read endpoints', async () => {
   assert.deepEqual(out.map(o => o[0]), [200, 404, 404, 200]);
   assert.deepEqual(calls, ['https://fapi.binance.com/fapi/v1/klines?symbol=SOLUSDT&interval=4h&limit=2', 'https://fapi.binance.com/futures/data/openInterestHist?symbol=SOLUSDT&period=5m&limit=49']);
 });
+
+test('dashboard: home-screen icon and manifest are public, data stays locked', async () => {
+    const srv = createDashboard({ dir: '/nonexistent', password: 'abcdefgh123' });
+  await new Promise(r => srv.listen(0, r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const icon = await fetch(base + '/apple-touch-icon.png');
+  assert.equal(icon.status, 200); assert.equal(icon.headers.get('content-type'), 'image/png');
+  assert.ok((await icon.arrayBuffer()).byteLength > 1000);
+  const m = await (await fetch(base + '/manifest.webmanifest')).json();
+  assert.equal(m.name, '트레이딩 데스크'); assert.equal(m.icons.length, 2);
+  assert.equal((await fetch(base + '/api/all')).status, 401);
+  srv.closeAllConnections?.(); srv.close();
+});

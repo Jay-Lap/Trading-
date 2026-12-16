@@ -34,7 +34,7 @@ export async function routeQuantDesk(req,res,url,send,classic){
    extra['Content-Encoding']='gzip';extra['Vary']='Accept-Encoding'
   }
   if(response.headers.get('retry-after'))extra['Retry-After']=response.headers.get('retry-after');
-  if(isPage)extra['Content-Security-Policy']="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self' wss://fstream.binance.com wss://stream.binance.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+  if(isPage)extra['Content-Security-Policy']="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src 'self' wss://fstream.binance.com wss://stream.binance.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
   send(res,response.status,data,isPage?'text/html; charset=utf-8':'application/json; charset=utf-8',extra)
  }catch{send(res,503,isPage?'QuantDesk unavailable. Open /classic to use the original dashboard.':'{}')}
  return true

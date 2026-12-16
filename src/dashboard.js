@@ -96,6 +96,11 @@ export function createHandler({ dir, password, verify = null, startEquity = null
   const ok = verify ?? (pw => crypto.timingSafeEqual(crypto.createHash('sha256').update(pw).digest(), want));
   const fails = new Map(); // ip -> { n, until }
   const html = fs.readFileSync(new URL('./dashboard.html', import.meta.url), 'utf8');
+  // Home-screen icon + web app manifest: public (no data in them), so phones can fetch them without the login.
+  const ICONS = Object.fromEntries([180, 192, 512].map(n => [`/icon-${n}.png`, fs.readFileSync(new URL(`./dashboard/icons/icon-${n}.png`, import.meta.url))]));
+  ICONS['/apple-touch-icon.png'] = ICONS['/apple-touch-icon-precomposed.png'] = ICONS['/icon-180.png'];
+  const MANIFEST = JSON.stringify({ name: '트레이딩 데스크', short_name: '트레이딩', start_url: '/', display: 'standalone', background_color: '#0A0E14', theme_color: '#0A0E14',
+    icons: [192, 512].map(n => ({ src: `/icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any' })) });
   const JS = Object.fromEntries(['common', 'live', 'board', 'risklab', 'factors'].map(n => [n, fs.readFileSync(new URL(`./dashboard/${n}.js`, import.meta.url), 'utf8')]));
 
   const authed = (req) => {
@@ -116,6 +121,8 @@ export function createHandler({ dir, password, verify = null, startEquity = null
     try {
       const url = new URL(req.url, 'http://x');
       if (url.pathname === '/health') return send(res, 200, 'ok');
+      if (req.method === 'GET' && ICONS[url.pathname]) return send(res, 200, ICONS[url.pathname], 'image/png', { 'Cache-Control': 'public, max-age=604800' });
+      if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') return send(res, 200, MANIFEST, 'application/manifest+json; charset=utf-8', { 'Cache-Control': 'public, max-age=86400' });
       if (req.method !== 'GET') return send(res, 405, '읽기 전용입니다');
       const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
       const f = fails.get(ip);
