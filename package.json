@@ -12,7 +12,9 @@
     "backtest": "node src/backtest.js",
     "check": "node src/check.js",
     "test": "node --test test/*.test.js",
-    "research": "node src/research.js"
+    "research": "node src/research.js",
+    "riskcheck": "node src/riskcheck.js",
+    "dashboard": "node src/dashboard.js"
   },
   "license": "UNLICENSED",
   "private": true

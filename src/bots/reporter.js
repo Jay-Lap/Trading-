@@ -58,6 +58,13 @@ export class Reporter {
     this.sentimentDirty = true;
   }
 
+  // Local, read-only snapshot for the dashboard (not uploaded: it is rebuilt every tick).
+  writeStatus(obj) {
+    const p = path.join(this.dir, 'status.json'), tmp = p + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(obj, null, 1));
+    fs.renameSync(tmp, p);
+  }
+
   save() {
     const tmp = this.statePath + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2));

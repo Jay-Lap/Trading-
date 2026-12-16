@@ -15,7 +15,9 @@ import { ExchangeBroker, PaperBroker } from './bots/execution.js';
 import { ExitBot } from './bots/exit.js';
 import { Reporter } from './bots/reporter.js';
 import { marketSentiment } from './bots/sentiment.js';
+import { riskModel, portfolioRisk } from './lib/riskmodel.js';
 import { S3Store } from './lib/s3.js';
+import { startDashboard } from './dashboard.js';
 
 const STOP_FILE = path.resolve(process.cwd(), 'STOP');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -81,6 +83,7 @@ export async function tick(team) {
   // Pass 1: protect/close existing positions and collect fresh entry candidates.
   const candidates = [];
   const fresh = []; // symbols whose candle closed this tick (sentiment is recorded for these at the end)
+  const held = {}; // symbol -> position seen this tick (for the dashboard snapshot)
   const open = {}; // symbol -> 'LONG' | 'SHORT'
   for (const symbol of cfg.symbols) {
     const f = filters[symbol];
@@ -97,7 +100,7 @@ export async function tick(team) {
         const lq = liquidityDrop(await data.candles(symbol, '1h', 40), cfg.liqDropPct);
         if (lq.drop) { await exit.close(symbol, pos, f, `유동성 급감: 최근 6시간 거래량이 평소의 ${lq.ratio.toFixed(0)}%`); pos = null; }
       }
-      if (pos) open[symbol] = pos.qty > 0 ? 'LONG' : 'SHORT';
+      if (pos) { open[symbol] = pos.qty > 0 ? 'LONG' : 'SHORT'; held[symbol] = pos; }
 
       const candles = await data.candles(symbol, cfg.interval);
       const last = candles.at(-1);
@@ -172,6 +175,9 @@ export async function tick(team) {
       catch (e) { r.warn(`${symbol} 시장 심리 기록 실패 (매매와 무관): ${e.message}`); }
     }
   }
+  // Read-only snapshot for the dashboard (local file). Never allowed to affect trading.
+  try { await writeSnapshot(team, cfg, equity, open, held, fresh.length > 0); }
+  catch (e) { r.warn(`상태 스냅샷 기록 실패 (매매와 무관): ${e.message}`); }
   if (broker.kind === 'paper') {
     r.state.paper.lastCheck = Date.now();
     r.state.paper.equity = +(await broker.equity()).toFixed(2);
@@ -180,6 +186,37 @@ export async function tick(team) {
   r.save();
   await r.flush();
   return 'OK';
+}
+
+async function writeSnapshot(team, cfg, equity, open, held, newCandle) {
+  const { r, broker, data } = team;
+  r.state.equityPeak = Math.max(r.state.equityPeak ?? 0, equity);
+  const positions = [];
+  for (const symbol of Object.keys(open)) {
+    const p = held[symbol] ?? await broker.position(symbol);
+    if (!p) continue;
+    const st = r.state.positions[symbol] ?? {};
+    positions.push({ symbol, side: p.qty > 0 ? 'LONG' : 'SHORT', qty: Math.abs(p.qty), entry: p.entryPrice, mark: p.markPrice,
+      pnl: +((p.markPrice - p.entryPrice) * p.qty).toFixed(4), notional: +(Math.abs(p.qty) * p.markPrice).toFixed(2),
+      stop: st.stop, takeProfit: st.takeProfit, openedAt: st.openedAt });
+  }
+  if (newCandle) {
+    const series = {};
+    for (const s of team.allSymbols ?? cfg.symbols) series[s] = await data.candles(s, cfg.interval, 600);
+    const m = riskModel(series, { interval: cfg.interval });
+    r.state.riskModel = { time: new Date().toISOString(), days: m.days, coins: m.coins, corr: m.corr, cov: m.cov, perDay: m.perDay };
+  }
+  let book = null;
+  if (r.state.riskModel && positions.length) {
+    const exp = Object.fromEntries(positions.map(p => [p.symbol, p.side === 'LONG' ? p.notional : -p.notional]));
+    book = portfolioRisk(r.state.riskModel, exp, equity);
+  }
+  const tier = cfg.autoTiers ? TIERS[r.state.tierHigh ?? 0] : null;
+  r.writeStatus({
+    time: new Date().toISOString(), mode: cfg.mode, interval: cfg.interval, symbols: cfg.symbols, equity: +equity.toFixed(4),
+    equityPeak: +r.state.equityPeak.toFixed(4), tier: tier?.name ?? null, riskPerTradePct: cfg.riskPerTradePct, leverage: cfg.leverage,
+    dailyHalted: Boolean(r.state.halted), positions, book,
+  });
 }
 
 // CHIEF: once per UTC day (first tick after 00:00 UTC = 09:00 KST) write a report for the day that ended.
@@ -223,6 +260,10 @@ async function main() {
   const team = await buildTeam(cfg);
   team.r.info(`시세 출처: ${team.data.source === 'spot' ? '바이낸스 현물(대체)' : '바이낸스 선물'}`);
   team.r.info(`시작. 계좌 평가금액 ${(await team.broker.equity()).toFixed(2)} USDT. 긴급 정지: 이 폴더에 STOP 파일 생성.`);
+  if (Number(process.env.DASHBOARD_PORT) > 0) startDashboard({
+    dir: team.r.dir, port: Number(process.env.DASHBOARD_PORT), password: process.env.DASHBOARD_PASSWORD,
+    startEquity: Number(process.env.START_EQUITY) || null, stopDrawdownPct: Number(process.env.STOP_DRAWDOWN_PCT || 35), log: m => team.r.info(m),
+  });
   const shutdown = async (sig) => {
     team.r.save(); await team.r.flush({ force: true });
     team.r.info(`${sig} 로 종료. 열린 포지션은 거래소 손절 주문이 계속 보호합니다.`);
