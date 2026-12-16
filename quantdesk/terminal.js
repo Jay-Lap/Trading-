@@ -170,7 +170,7 @@ const botWhy=x=>(/^위원회 확신/.test(x.reason||'')&&Array.isArray(x.votes)&
 function botAlerts(d){
  const s=d.status||{},peak=botNum(s.equityPeak),e=botNum(s.equity),out=[];
  if(connectedBot&&d.stale)out.push('봇 기록이 늦게 들어오고 있습니다. 봇이 멈췄는지 확인하세요.');
- if(peak&&e!=null&&e/peak-1<=-d.stopPct/100)out.push('⛔ 멈춤 기준(최고치 −'+d.stopPct+'%)에 도달했습니다. 봇을 멈추고 점검하세요.');
+ if(peak&&e!=null&&e/peak-1<=-d.stopPct/100)out.push('멈춤 기준(최고치 −'+d.stopPct+'%)에 도달했습니다. 봇을 멈추고 점검하세요.');
  if(s.dailyHalted===true)out.push('오늘은 하루 손실 한도에 걸려 신규 진입을 쉬고 있습니다.');
  return out.map(a=>`<p class="notice mb">${esc(a)}</p>`).join('')
 }
@@ -191,7 +191,7 @@ function botPositions(d){
    // left = stop, right = take-profit, whatever the direction
    const at=x=>Math.max(0,Math.min(100,(x-stop)/(tp-stop)*100));
    bar=`<div class="botBar"><span class="botBarFill" style="width:${at(mark).toFixed(1)}%"></span><i style="left:${at(entry).toFixed(1)}%" title="진입"></i><b style="left:${at(mark).toFixed(1)}%"></b></div>
-   <div class="between"><small class="neg">🛑 손절 ${price(stop)}</small><small>진입 ${price(entry)} · 지금 <b>${price(mark)}</b></small><small class="pos">🎯 익절 ${price(tp)}</small></div>`
+   <div class="between"><small class="neg">손절 ${price(stop)}</small><small>진입 ${price(entry)} · 지금 <b>${price(mark)}</b></small><small class="pos">익절 ${price(tp)}</small></div>`
   }
   return `<div class="botPos"><div class="flex mb"><b>${esc(a.symbol)}</b><span class="tag ${a.side==='LONG'?'pos':'neg'}">${a.side==='LONG'?'롱 · 오르면 수익':'숏 · 내리면 수익'}</span><small>${fmt(qty,4)}개 · 진입 ${safeTime(a.openedAt)} KST</small></div>
   <div class="stats">${stat('지금 손익',badgeVal(botNum(a.pnl),botSign(botNum(a.pnl),3)),'USDT')}${stat('진입가 → 현재가',price(entry)+' → '+price(mark),'')}${stat('손절되면',`<span class="neg">${botSign(stopPnl)}</span>`,'USDT')}${stat('익절되면',`<span class="pos">${botSign(tpPnl)}</span>`,'USDT')}${stat('움직이는 금액',fmt(botNum(a.notional)),'USDT')}</div>${bar}</div>`}).join('')}
@@ -241,7 +241,7 @@ function botRisk(d){
  const syms=Object.keys(m.coins),short=x=>esc(x.replace('USDT',''));
  let h=table(['코인','하루 변동성','BTC 베타'],syms.map(x=>tr([short(x),fmt(botNum(m.coins[x].dailyVolPct),1)+'%',fmt(botNum(m.coins[x].betaToBench),2)])).join(''));
  if(m.corr)h+=`<h3 class="mt mb">상관관계</h3>`+table(['',...syms.map(short)],syms.map(a=>tr([short(a),...syms.map(c=>fmt(botNum(m.corr[a]?.[c]),2))])).join(''));
- if(b){h+=`<div class="mt">${metricRow('보통 하루 흔들림','±'+fmt(botNum(b.dailyRiskUsdt))+' USDT (±'+fmt(botNum(b.dailyRiskPct),1)+'%)')}${metricRow('20일에 한 번 나쁜 날','<span class="neg">−'+fmt(botNum(b.bad95Usdt))+' USDT</span>')}${metricRow('BTC로 치면',botSign(botNum(b.btcEquivalentUsdt),1)+' USDT')}${Object.entries(b.contributionPct||{}).map(([k,v])=>metricRow(esc(k.replace('USDT',''))+' 위험 기여',fmt(botNum(v),0)+'%')).join('')}</div>`+(b.warnings||[]).map(w=>`<p class="notice mt">⚠️ ${esc(w)}</p>`).join('')}
+ if(b){h+=`<div class="mt">${metricRow('보통 하루 흔들림','±'+fmt(botNum(b.dailyRiskUsdt))+' USDT (±'+fmt(botNum(b.dailyRiskPct),1)+'%)')}${metricRow('20일에 한 번 나쁜 날','<span class="neg">−'+fmt(botNum(b.bad95Usdt))+' USDT</span>')}${metricRow('BTC로 치면',botSign(botNum(b.btcEquivalentUsdt),1)+' USDT')}${Object.entries(b.contributionPct||{}).map(([k,v])=>metricRow(esc(k.replace('USDT',''))+' 위험 기여',fmt(botNum(v),0)+'%')).join('')}</div>`+(b.warnings||[]).map(w=>`<p class="notice mt">${esc(w)}</p>`).join('')}
  return h+`<p class="hint mt">최근 ${esc(String(m.days??'—'))}일 기준 · ${safeTime(m.time)} KST 계산. 1에 가까울수록 같이 움직입니다. 분석용이며 매매에는 쓰지 않습니다.</p>`
 }
 function botPerf(d){
@@ -270,7 +270,7 @@ function botPage(){
   const isFile=!connectedBot,lag=isFile||d.stale;
   const age=Number.isFinite(Date.parse(s.time))?Math.round((Date.now()-Date.parse(s.time))/60000):null;
   statusTop(d.demo?'데모 데이터':isFile?'파일 분석':lag?'봇 응답 없음'+(age!=null?' '+age+'분':''):'봇 정상 작동',!lag);
-  $('botMessage').textContent=(d.demo?'⚠️ 데모용 예시 데이터입니다. 실제 계좌·실제 거래가 아닙니다':isFile?'사용자 제공 파일 · 실시간 연결 없음':d.stale?'⚠️ 봇 기록이 늦습니다 · 마지막 기록 '+safeTime(s.time)+' KST':'자동 갱신 30초 · 봇 기록 '+safeTime(s.time)+' KST')+' · 읽기 전용 (주문 기능 없음)';
+  $('botMessage').textContent=(d.demo?'데모용 예시 데이터입니다. 실제 계좌·실제 거래가 아닙니다':isFile?'사용자 제공 파일 · 실시간 연결 없음':d.stale?'봇 기록이 늦습니다 · 마지막 기록 '+safeTime(s.time)+' KST':'자동 갱신 30초 · 봇 기록 '+safeTime(s.time)+' KST')+' · 읽기 전용 (주문 기능 없음)';
   $('botSummary').innerHTML=botAlerts(d)+botKpis(d)+botPositions(d)+
    `<div class="row2 mt"><section class="panel"><h2 class="mb">잔고 흐름 <small>청산된 거래 기준</small></h2>${botEquity(d)}</section>
    <section class="panel"><h2 class="mb">위원회 판단 흐름 <small>확신 점수</small></h2>${botConviction(d)}</section></div>
