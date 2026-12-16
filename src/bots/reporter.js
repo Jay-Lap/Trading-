@@ -42,7 +42,11 @@ export class Reporter {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, `${day}.md`), md);
     if (this.store) {
-      try { await this.store.put(`${this.prefix}/reports/${day}.md`, md, 'text/markdown; charset=utf-8'); }
+      try {
+        await this.store.put(`${this.prefix}/reports/${day}.md`, md, 'text/markdown; charset=utf-8');
+        const days = fs.readdirSync(dir).filter(f => /^\d{4}-\d{2}-\d{2}\.md$/.test(f)).map(f => f.slice(0, 10)).sort();
+        await this.store.put(`${this.prefix}/reports/index.json`, JSON.stringify(days));
+      }
       catch (e) { this.warn(`보고서 업로드 실패: ${e.message}`); }
     }
   }
@@ -63,6 +67,7 @@ export class Reporter {
     const p = path.join(this.dir, 'status.json'), tmp = p + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(obj, null, 1));
     fs.renameSync(tmp, p);
+    this.statusDirty = true;
   }
 
   save() {
@@ -95,19 +100,21 @@ export class Reporter {
 
   // Upload state (and journal if it changed). Never throws: storage trouble must not stop trading.
   async flush({ force = false } = {}) {
-    if (!this.store || (!this.dirty && !this.journalDirty && !this.decisionsDirty && !this.sentimentDirty)) return;
+    if (!this.store || (!this.dirty && !this.statusDirty && !this.journalDirty && !this.decisionsDirty && !this.sentimentDirty)) return;
     // State changes every tick (timestamps); upload it at most every 5 minutes unless something real happened.
     if (!force && !this.journalDirty && !this.decisionsDirty && !this.sentimentDirty && Date.now() - (this.lastFlush ?? 0) < 5 * 60e3) return;
     this.lastFlush = Date.now();
     try {
       if (this.dirty) await this.store.put(`${this.prefix}/state.json`, JSON.stringify(this.state, null, 2));
+      const sp = path.join(this.dir, 'status.json');
+      if (this.statusDirty && fs.existsSync(sp)) await this.store.put(`${this.prefix}/status.json`, fs.readFileSync(sp, 'utf8'));
       if (this.journalDirty && fs.existsSync(this.journalPath))
         await this.store.put(`${this.prefix}/journal.jsonl`, fs.readFileSync(this.journalPath, 'utf8'), 'application/x-ndjson');
       if (this.decisionsDirty && fs.existsSync(this.decisionsPath))
         await this.store.put(`${this.prefix}/decisions.jsonl`, fs.readFileSync(this.decisionsPath, 'utf8'), 'application/x-ndjson');
       if (this.sentimentDirty && fs.existsSync(this.sentimentPath))
         await this.store.put(`${this.prefix}/sentiment.jsonl`, fs.readFileSync(this.sentimentPath, 'utf8'), 'application/x-ndjson');
-      this.dirty = false; this.journalDirty = false; this.decisionsDirty = false; this.sentimentDirty = false;
+      this.dirty = false; this.statusDirty = false; this.journalDirty = false; this.decisionsDirty = false; this.sentimentDirty = false;
     } catch (e) {
       this.warn(`기록 저장소(버킷) 업로드 실패, 다음 틱에 재시도: ${e.message}`);
     }

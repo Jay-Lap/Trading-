@@ -186,7 +186,8 @@ async function refresh(){
     const d=await r.json();
     $('mode').textContent=(d.status?.mode||'-').toUpperCase(); $('mode').className='pill '+(d.status?.mode==='live'?'live':'');
     const age=d.status?(Date.now()-Date.parse(d.status.time))/60000:1e9;
-    $('alive').textContent=age<3?'봇 정상 작동':'⚠️ 봇 응답 없음 ('+(age>1e8?'-':Math.round(age)+'분')+')'; $('alive').className='pill '+(age<3?'ok':'bad');
+    const lim=d.staleMinutes||3;
+    $('alive').textContent=age<lim?'봇 정상 작동':'⚠️ 봇 응답 없음 ('+(age>1e8?'-':Math.round(age)+'분')+')'; $('alive').className='pill '+(age<lim?'ok':'bad');
     $('upd').textContent='업데이트 '+kst(d.status?.time);
     kpis(d);positions(d);equity(d);decisions(d);sentiment(d);risk(d);perf(d);trades(d);
     const sel=$('repSel'),cur=sel.value; sel.innerHTML='<option value="">날짜 선택</option>'+d.reports.map(x=>`<option ${x===cur?'selected':''}>${x}</option>`).join('');

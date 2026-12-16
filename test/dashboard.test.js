@@ -45,3 +45,28 @@ test('dashboard: needs a password, serves data read-only, locks out guessing', a
     assert.equal((await fetch(base + '/', { headers: auth('correct horse') })).status, 429);
   } finally { srv.close(); }
 });
+
+test('dashboard: bucket mirror copies records and listed reports only', async () => {
+  const { bucketMirror } = await import('../src/dashboard.js');
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-'));
+  const files = { 'p/status.json': '{"equity":1}', 'p/journal.jsonl': '{"event":"OPEN"}\n', 'p/reports/index.json': '["2026-12-15","../x"]', 'p/reports/2026-12-15.md': '# r' };
+  const gets = [];
+  const store = { get: async k => { gets.push(k); return files[k] ?? null; } };
+  const pull = bucketMirror(store, 'p', dir, { everyMs: 60e3 });
+  await pull(); await pull();
+  assert.equal(fs.readFileSync(path.join(dir, 'status.json'), 'utf8'), '{"equity":1}');
+  assert.equal(fs.readFileSync(path.join(dir, 'reports', '2026-12-15.md'), 'utf8'), '# r');
+  assert.ok(!gets.some(k => k.includes('..')), 'bad report names are ignored');
+  assert.equal(gets.filter(k => k === 'p/status.json').length, 1, 'throttled to once a minute');
+});
+
+test('dashboard: separate app without password stays locked', async () => {
+  const { startDashboard } = await import('../src/dashboard.js');
+  const srv = startDashboard({ dir: '.', port: 0, password: '', lockedIfNoPassword: true, log: () => {} });
+  await new Promise(r => srv.once('listening', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  assert.equal((await fetch(base + '/api/all')).status, 503);
+  assert.equal((await fetch(base + '/health')).status, 200);
+  srv.close();
+});

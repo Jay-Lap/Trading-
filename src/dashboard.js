@@ -33,7 +33,34 @@ export function collect(dir, { startEquity = null, stopDrawdownPct = 35 } = {}) 
   return { now: new Date().toISOString(), status, riskModel: rm, reports, journal, decisions, sentiment, startEquity, stopDrawdownPct };
 }
 
-export function createDashboard({ dir, password, startEquity = null, stopDrawdownPct = 35 }) {
+// Separate dashboard app: copy the bot's files from the bucket into a local folder (at most once a minute).
+// The dashboard app never holds exchange keys — only read access to the records the bot uploads.
+export function bucketMirror(store, prefix, dir, { everyMs = 60e3 } = {}) {
+  let last = 0, running = null;
+  const pull = async () => {
+    fs.mkdirSync(path.join(dir, 'reports'), { recursive: true });
+    for (const f of ['status.json', 'state.json', 'journal.jsonl', 'decisions.jsonl', 'sentiment.jsonl']) {
+      const body = await store.get(`${prefix}/${f}`).catch(() => null);
+      if (body != null) fs.writeFileSync(path.join(dir, f), body);
+    }
+    let days = [];
+    try { days = JSON.parse(await store.get(`${prefix}/reports/index.json`) || '[]'); } catch { /* none yet */ }
+    for (const d of days.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(-60)) {
+      const p = path.join(dir, 'reports', `${d}.md`);
+      if (fs.existsSync(p)) continue;
+      const body = await store.get(`${prefix}/reports/${d}.md`).catch(() => null);
+      if (body != null) fs.writeFileSync(p, body);
+    }
+  };
+  return async () => {
+    if (Date.now() - last < everyMs) return running;
+    last = Date.now();
+    running = pull().catch(() => {});
+    return running;
+  };
+}
+
+export function createDashboard({ dir, password, startEquity = null, stopDrawdownPct = 35, beforeRead = null, staleMinutes = 3 }) {
   if (!password || password.length < 8) throw new Error('DASHBOARD_PASSWORD(8자 이상)가 없어서 대시보드를 켜지 않습니다');
   const want = crypto.createHash('sha256').update(password).digest();
   const fails = new Map(); // ip -> { n, until }
@@ -53,7 +80,7 @@ export function createDashboard({ dir, password, startEquity = null, stopDrawdow
     res.end(body);
   };
 
-  return http.createServer((req, res) => {
+  return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x');
       if (url.pathname === '/health') return send(res, 200, 'ok');
@@ -70,7 +97,8 @@ export function createDashboard({ dir, password, startEquity = null, stopDrawdow
       }
       fails.delete(ip);
       if (url.pathname === '/') return send(res, 200, html, 'text/html; charset=utf-8');
-      if (url.pathname === '/api/all') return send(res, 200, JSON.stringify(collect(dir, { startEquity, stopDrawdownPct })), 'application/json; charset=utf-8');
+      if (beforeRead && url.pathname.startsWith('/api/')) await beforeRead();
+      if (url.pathname === '/api/all') return send(res, 200, JSON.stringify({ ...collect(dir, { startEquity, stopDrawdownPct }), staleMinutes }), 'application/json; charset=utf-8');
       if (url.pathname === '/api/report') {
         const day = url.searchParams.get('day') || '';
         if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return send(res, 400, '날짜 형식 오류');
@@ -85,9 +113,18 @@ export function createDashboard({ dir, password, startEquity = null, stopDrawdow
 }
 
 // Started by the bot itself when DASHBOARD_PORT and DASHBOARD_PASSWORD are set. Never throws into the bot.
-export function startDashboard({ dir, port, password, startEquity, stopDrawdownPct, log = console.log }) {
+export function startDashboard({ dir, port, password, startEquity, stopDrawdownPct, log = console.log, beforeRead = null, staleMinutes = 3, lockedIfNoPassword = false }) {
   try {
-    const srv = createDashboard({ dir, password, startEquity, stopDrawdownPct });
+    if (lockedIfNoPassword && !(password?.length >= 8)) {
+      // Separate app without a password yet: answer, but show nothing.
+      const srv = http.createServer((req, res) => {
+        res.writeHead(req.url === '/health' ? 200 : 503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(req.url === '/health' ? 'ok' : '잠겨 있음: 비밀번호(DASHBOARD_PASSWORD, 8자 이상)를 설정하면 열립니다.');
+      });
+      srv.listen(port, () => log(`대시보드 잠김 (비밀번호 미설정): 포트 ${port}`));
+      return srv;
+    }
+    const srv = createDashboard({ dir, password, startEquity, stopDrawdownPct, beforeRead, staleMinutes });
     srv.on('error', e => log(`대시보드 오류 (매매와 무관): ${e.message}`));
     srv.listen(port, () => log(`대시보드 켜짐: 포트 ${port} (보기 전용, 비밀번호 필요)`));
     return srv;
@@ -95,9 +132,16 @@ export function startDashboard({ dir, port, password, startEquity, stopDrawdownP
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const dir = path.resolve(process.argv[2] || 'data/live');
-  startDashboard({
-    dir, port: Number(process.env.DASHBOARD_PORT || 8080), password: process.env.DASHBOARD_PASSWORD,
-    startEquity: Number(process.env.START_EQUITY) || null, stopDrawdownPct: Number(process.env.STOP_DRAWDOWN_PCT || 35),
-  });
+  const common = { port: Number(process.env.DASHBOARD_PORT || process.env.PORT || 8080), password: process.env.DASHBOARD_PASSWORD,
+    startEquity: Number(process.env.START_EQUITY) || null, stopDrawdownPct: Number(process.env.STOP_DRAWDOWN_PCT || 35) };
+  const prefix = process.env.DASHBOARD_BUCKET_PREFIX;
+  if (prefix) {
+    const { S3Store } = await import('./lib/s3.js');
+    const store = S3Store.fromEnv();
+    if (!store) { console.error('버킷 설정(S3 환경변수)이 없습니다'); process.exit(1); }
+    const dir = path.resolve('data/mirror');
+    startDashboard({ ...common, dir, beforeRead: bucketMirror(store, prefix, dir), staleMinutes: 12, lockedIfNoPassword: true });
+  } else {
+    startDashboard({ ...common, dir: path.resolve(process.argv[2] || 'data/live') });
+  }
 }
