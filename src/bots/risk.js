@@ -13,9 +13,16 @@ export function sizePosition({ signal, equity, filters, cfg }) {
   if (stopFrac >= liqFrac * 0.5) return veto(`손절폭 ${(stopFrac * 100).toFixed(2)}% 가 청산 거리(약 ${(liqFrac * 100).toFixed(1)}%)에 너무 가까움 → 레버리지 낮추세요`);
 
   // Volatility filter: if the ATR stop is very wide, the market is too wild — sit out.
-  if (cfg.maxStopPct && stopFrac * 100 > cfg.maxStopPct) return veto(`변동성 과다: 손절폭 ${(stopFrac * 100).toFixed(2)}% > 한도 ${cfg.maxStopPct}% → 쉬어감`);
+  // Research option volScaleUpToPct (off by default): between maxStopPct and that cap, enter SMALLER
+  // instead of sitting out — risk shrinks by (maxStopPct / stop%)^volScalePower.
+  let volMult = 1;
+  const sp = stopFrac * 100;
+  if (cfg.maxStopPct && sp > cfg.maxStopPct) {
+    if (!(cfg.volScaleUpToPct > 0) || sp > cfg.volScaleUpToPct) return veto(`변동성 과다: 손절폭 ${sp.toFixed(2)}% > 한도 ${cfg.volScaleUpToPct > 0 ? cfg.volScaleUpToPct : cfg.maxStopPct}% → 쉬어감`);
+    volMult = (cfg.maxStopPct / sp) ** (cfg.volScalePower ?? 1);
+  }
 
-  const riskUsdt = equity * cfg.riskPerTradePct / 100;
+  const riskUsdt = equity * cfg.riskPerTradePct / 100 * volMult;
   let qty = riskUsdt / stopDist;
   const maxNotional = Math.min(cfg.maxNotionalUsdt, equity * cfg.leverage * 0.9);
   if (qty * price > maxNotional) qty = maxNotional / price;
@@ -24,7 +31,7 @@ export function sizePosition({ signal, equity, filters, cfg }) {
 
   if (qty < filters.minQty) return veto(`수량 ${qty} < 최소 ${filters.minQty} (자금이 너무 적거나 한도가 낮음)`);
   if (qty * price < filters.minNotional) return veto(`주문금액 ${(qty * price).toFixed(2)} < 최소 ${filters.minNotional} USDT`);
-  return { ok: true, qty, notional: qty * price, riskUsdt: qty * stopDist };
+  return { ok: true, qty, notional: qty * price, riskUsdt: qty * stopDist, volMult };
 }
 
 function veto(reason) { return { ok: false, reason }; }

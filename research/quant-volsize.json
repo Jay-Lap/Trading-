@@ -1,0 +1,340 @@
+{
+ "SOLUSDT": [
+  {
+   "id": "now",
+   "text": "지금: 손절폭 6% 넘으면 쉬기",
+   "train": {
+    "returnPct": 55.6,
+    "maxDrawdownPct": 14.1,
+    "trades": 69,
+    "score": 48.55
+   },
+   "holdout": {
+    "returnPct": 27.7,
+    "maxDrawdownPct": 16.5,
+    "trades": 44,
+    "score": 19.45
+   },
+   "scaledTrades": 0
+  },
+  {
+   "id": "cap10",
+   "text": "10%까지는 같은 위험으로 진입",
+   "train": {
+    "returnPct": 48.3,
+    "maxDrawdownPct": 14.1,
+    "trades": 95,
+    "score": 41.25
+   },
+   "holdout": {
+    "returnPct": 38.9,
+    "maxDrawdownPct": 14.6,
+    "trades": 44,
+    "score": 31.6
+   },
+   "scaledTrades": 6
+  },
+  {
+   "id": "scale10",
+   "text": "10%까지 진입, 위험을 6/손절폭 비율로 줄임",
+   "train": {
+    "returnPct": 53.6,
+    "maxDrawdownPct": 14.1,
+    "trades": 95,
+    "score": 46.55
+   },
+   "holdout": {
+    "returnPct": 37.7,
+    "maxDrawdownPct": 14.2,
+    "trades": 44,
+    "score": 30.6
+   },
+   "scaledTrades": 6
+  },
+  {
+   "id": "scale10sq",
+   "text": "10%까지 진입, 위험을 (6/손절폭)² 로 크게 줄임",
+   "train": {
+    "returnPct": 57,
+    "maxDrawdownPct": 14.1,
+    "trades": 95,
+    "score": 49.95
+   },
+   "holdout": {
+    "returnPct": 36.6,
+    "maxDrawdownPct": 13.8,
+    "trades": 44,
+    "score": 29.7
+   },
+   "scaledTrades": 6
+  },
+  {
+   "id": "scale14",
+   "text": "14%까지 진입, 위험을 6/손절폭 비율로 줄임",
+   "train": {
+    "returnPct": 47.3,
+    "maxDrawdownPct": 14.1,
+    "trades": 99,
+    "score": 40.25
+   },
+   "holdout": {
+    "returnPct": 31.9,
+    "maxDrawdownPct": 16.4,
+    "trades": 46,
+    "score": 23.7
+   },
+   "scaledTrades": 6
+  }
+ ],
+ "BTCUSDT": [
+  {
+   "id": "now",
+   "text": "지금: 손절폭 6% 넘으면 쉬기",
+   "train": {
+    "returnPct": 11.7,
+    "maxDrawdownPct": 19.1,
+    "trades": 96,
+    "score": 2.15
+   },
+   "holdout": {
+    "returnPct": 16.4,
+    "maxDrawdownPct": 15.9,
+    "trades": 47,
+    "score": 8.45
+   },
+   "scaledTrades": 0
+  },
+  {
+   "id": "cap10",
+   "text": "10%까지는 같은 위험으로 진입",
+   "train": {
+    "returnPct": 9.4,
+    "maxDrawdownPct": 20.7,
+    "trades": 97,
+    "score": -0.95
+   },
+   "holdout": {
+    "returnPct": 14.6,
+    "maxDrawdownPct": 15.5,
+    "trades": 48,
+    "score": 6.85
+   },
+   "scaledTrades": 2
+  },
+  {
+   "id": "scale10",
+   "text": "10%까지 진입, 위험을 6/손절폭 비율로 줄임",
+   "train": {
+    "returnPct": 9.4,
+    "maxDrawdownPct": 20.7,
+    "trades": 97,
+    "score": -0.95
+   },
+   "holdout": {
+    "returnPct": 15.6,
+    "maxDrawdownPct": 15.5,
+    "trades": 48,
+    "score": 7.85
+   },
+   "scaledTrades": 2
+  },
+  {
+   "id": "scale10sq",
+   "text": "10%까지 진입, 위험을 (6/손절폭)² 로 크게 줄임",
+   "train": {
+    "returnPct": 9.5,
+    "maxDrawdownPct": 20.6,
+    "trades": 97,
+    "score": -0.8
+   },
+   "holdout": {
+    "returnPct": 16.2,
+    "maxDrawdownPct": 15.4,
+    "trades": 48,
+    "score": 8.5
+   },
+   "scaledTrades": 2
+  },
+  {
+   "id": "scale14",
+   "text": "14%까지 진입, 위험을 6/손절폭 비율로 줄임",
+   "train": {
+    "returnPct": 9.4,
+    "maxDrawdownPct": 20.7,
+    "trades": 97,
+    "score": -0.95
+   },
+   "holdout": {
+    "returnPct": 15.6,
+    "maxDrawdownPct": 15.5,
+    "trades": 48,
+    "score": 7.85
+   },
+   "scaledTrades": 2
+  }
+ ],
+ "ETHUSDT": [
+  {
+   "id": "now",
+   "text": "지금: 손절폭 6% 넘으면 쉬기",
+   "train": {
+    "returnPct": 100.6,
+    "maxDrawdownPct": 15.1,
+    "trades": 88,
+    "score": 93.05
+   },
+   "holdout": {
+    "returnPct": 36.4,
+    "maxDrawdownPct": 11.1,
+    "trades": 42,
+    "score": 30.85
+   },
+   "scaledTrades": 0
+  },
+  {
+   "id": "cap10",
+   "text": "10%까지는 같은 위험으로 진입",
+   "train": {
+    "returnPct": 73.3,
+    "maxDrawdownPct": 16.2,
+    "trades": 96,
+    "score": 65.2
+   },
+   "holdout": {
+    "returnPct": 53,
+    "maxDrawdownPct": 10.2,
+    "trades": 41,
+    "score": 47.9
+   },
+   "scaledTrades": 4
+  },
+  {
+   "id": "scale10",
+   "text": "10%까지 진입, 위험을 6/손절폭 비율로 줄임",
+   "train": {
+    "returnPct": 76.7,
+    "maxDrawdownPct": 15.1,
+    "trades": 96,
+    "score": 69.15
+   },
+   "holdout": {
+    "returnPct": 51.4,
+    "maxDrawdownPct": 9.9,
+    "trades": 41,
+    "score": 46.45
+   },
+   "scaledTrades": 4
+  },
+  {
+   "id": "scale10sq",
+   "text": "10%까지 진입, 위험을 (6/손절폭)² 로 크게 줄임",
+   "train": {
+    "returnPct": 79.5,
+    "maxDrawdownPct": 15.1,
+    "trades": 96,
+    "score": 71.95
+   },
+   "holdout": {
+    "returnPct": 50.2,
+    "maxDrawdownPct": 9.9,
+    "trades": 41,
+    "score": 45.25
+   },
+   "scaledTrades": 4
+  },
+  {
+   "id": "scale14",
+   "text": "14%까지 진입, 위험을 6/손절폭 비율로 줄임",
+   "train": {
+    "returnPct": 69.1,
+    "maxDrawdownPct": 15.1,
+    "trades": 99,
+    "score": 61.55
+   },
+   "holdout": {
+    "returnPct": 49.3,
+    "maxDrawdownPct": 9.9,
+    "trades": 42,
+    "score": 44.35
+   },
+   "scaledTrades": 5
+  }
+ ],
+ "SOL_live_sizing": [
+  {
+   "id": "now",
+   "train": {
+    "returnPct": 152.9,
+    "maxDrawdownPct": 32.6,
+    "trades": 69,
+    "score": 136.6
+   },
+   "holdout": {
+    "returnPct": 56.6,
+    "maxDrawdownPct": 39.7,
+    "trades": 44,
+    "score": 36.75
+   }
+  },
+  {
+   "id": "cap10",
+   "train": {
+    "returnPct": 126,
+    "maxDrawdownPct": 31.9,
+    "trades": 95,
+    "score": 110.05
+   },
+   "holdout": {
+    "returnPct": 107.2,
+    "maxDrawdownPct": 35.2,
+    "trades": 44,
+    "score": 89.6
+   }
+  },
+  {
+   "id": "scale10",
+   "train": {
+    "returnPct": 134,
+    "maxDrawdownPct": 32.2,
+    "trades": 95,
+    "score": 117.9
+   },
+   "holdout": {
+    "returnPct": 104.8,
+    "maxDrawdownPct": 32.3,
+    "trades": 44,
+    "score": 88.65
+   }
+  },
+  {
+   "id": "scale10sq",
+   "train": {
+    "returnPct": 137.1,
+    "maxDrawdownPct": 33.2,
+    "trades": 95,
+    "score": 120.5
+   },
+   "holdout": {
+    "returnPct": 101.9,
+    "maxDrawdownPct": 30.5,
+    "trades": 44,
+    "score": 86.65
+   }
+  },
+  {
+   "id": "scale14",
+   "train": {
+    "returnPct": 122.4,
+    "maxDrawdownPct": 36.2,
+    "trades": 99,
+    "score": 104.3
+   },
+   "holdout": {
+    "returnPct": 71.8,
+    "maxDrawdownPct": 39.4,
+    "trades": 46,
+    "score": 52.1
+   }
+  }
+ ]
+}

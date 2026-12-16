@@ -14,7 +14,8 @@
     "test": "node --test test/*.test.js",
     "research": "node src/research.js",
     "riskcheck": "node src/riskcheck.js",
-    "dashboard": "node src/dashboard.js"
+    "dashboard": "node src/dashboard.js",
+    "quant": "node src/quant.js"
   },
   "license": "UNLICENSED",
   "private": true

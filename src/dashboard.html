@@ -55,6 +55,7 @@ pre{white-space:pre-wrap;background:var(--chip);padding:12px;border-radius:10px;
     <section><h2>시장 심리 (작은 블룸버그)</h2><div id="sentiment"></div></section>
     <section><h2>위험 분석 (Barra 방식)</h2><div id="risk"></div></section>
   </div>
+  <section><h2>성과 지표</h2><div id="perf"></div></section>
   <section><h2>거래 기록</h2><div class="tw" id="trades"></div></section>
   <section><h2>일일 보고서</h2><select id="repSel"></select><pre id="rep" class="mute">보고서를 고르세요</pre></section>
   <p class="note">보기 전용 화면입니다. 여기서는 주문이나 설정 변경을 할 수 없습니다. 1분마다 자동으로 새로 고칩니다.</p>
@@ -159,6 +160,17 @@ function risk(d){
   $('risk').innerHTML=h;
 }
 
+function perf(d){
+  const p=d.status?.perf; if(!p){$('perf').innerHTML='<div class="empty">다음 4시간 봉에 계산됩니다</div>';return}
+  const v=(x,s='')=>x==null?'-':(x===Infinity?'∞':x+s);
+  let h=`<div class="pos"><div><span>거래 수</span><b>${p.trades}</b></div><div><span>승률</span><b>${v(p.winRatePct,'%')}</b></div><div><span>손익비(PF)</span><b>${v(p.profitFactor)}</b></div><div><span>거래당 평균</span><b class="${cls(p.expectancy)}">${p.expectancy!=null?sgn(p.expectancy,3):'-'}</b></div>
+  <div><span>최대 낙폭</span><b>${v(p.maxDrawdownPct,'%')}</b></div><div><span>최장 연속 손실</span><b>${p.worstLosingStreak}회</b></div><div><span>샤프</span><b>${p.enoughDays?v(p.sharpe):'-'}</b></div><div><span>소르티노</span><b>${p.enoughDays?v(p.sortino):'-'}</b></div></div>`;
+  const m=Object.entries(p.monthly||{});
+  if(m.length&&p.enoughDays)h+=`<div class="tw" style="margin-top:10px"><table><tr><th>월</th>${m.map(([k])=>`<th>${k.slice(2)}</th>`).join('')}</tr><tr><td>수익</td>${m.map(([,x])=>`<td class="${cls(x)}">${sgn(x,1)}%</td>`).join('')}</tr></table></div>`;
+  h+=`<div class="note">${p.enoughDays?'샤프·소르티노: 1 이상 양호, 2 이상 우수.':'샤프·소르티노는 기록이 30일 쌓이면 보입니다 (지금 '+p.days+'일).'}</div>`;
+  $('perf').innerHTML=h;
+}
+
 function trades(d){
   const t=d.journal.slice(-40).reverse();
   $('trades').innerHTML=t.length?`<table><tr><th>시각</th><th>구분</th><th>코인</th><th>방향</th><th>수량</th><th>가격</th><th>손익</th><th>이유</th></tr>${t.map(x=>`<tr><td>${kst(x.time)}</td><td>${x.event==='OPEN'?'진입':'청산'}</td><td>${esc(x.symbol?.replace('USDT',''))}</td>
@@ -176,7 +188,7 @@ async function refresh(){
     const age=d.status?(Date.now()-Date.parse(d.status.time))/60000:1e9;
     $('alive').textContent=age<3?'봇 정상 작동':'⚠️ 봇 응답 없음 ('+(age>1e8?'-':Math.round(age)+'분')+')'; $('alive').className='pill '+(age<3?'ok':'bad');
     $('upd').textContent='업데이트 '+kst(d.status?.time);
-    kpis(d);positions(d);equity(d);decisions(d);sentiment(d);risk(d);trades(d);
+    kpis(d);positions(d);equity(d);decisions(d);sentiment(d);risk(d);perf(d);trades(d);
     const sel=$('repSel'),cur=sel.value; sel.innerHTML='<option value="">날짜 선택</option>'+d.reports.map(x=>`<option ${x===cur?'selected':''}>${x}</option>`).join('');
   }catch(e){$('alive').textContent='⚠️ 연결 실패';$('alive').className='pill bad'}
 }

@@ -1,0 +1,48 @@
+{
+ "BASE(위험 2%) 3년": {
+  "actual": {
+   "returnPct": 102.3,
+   "maxDrawdownPct": 16.5
+  },
+  "trades": 113,
+  "runs": 5000,
+  "returnPct": {
+   "worst5": 2.6,
+   "median": 87.3,
+   "best5": 230.9
+  },
+  "maxDrawdownPct": {
+   "typical": 18.5,
+   "bad5": 34.5,
+   "worst1": 43.8
+  },
+  "chanceLossPct": 4.2,
+  "chanceHitStopRulePct": 4.5
+ },
+ "실계좌 단계 규칙, 25 USDT에서 1년": {
+  "start": 25,
+  "tradesPerPath": 38,
+  "runs": 5000,
+  "endEquity": {
+   "worst5": 15.9,
+   "median": 38.6,
+   "best5": 68.3
+  },
+  "chanceReach50Pct": 41.7,
+  "chanceHitStopRulePct": 36.8,
+  "chanceBelowStartPct": 33.1
+ },
+ "실계좌 단계 규칙, 25 USDT에서 3년": {
+  "start": 25,
+  "tradesPerPath": 113,
+  "runs": 5000,
+  "endEquity": {
+   "worst5": 15.9,
+   "median": 58.6,
+   "best5": 129.4
+  },
+  "chanceReach50Pct": 59.4,
+  "chanceHitStopRulePct": 42,
+  "chanceBelowStartPct": 27.2
+ }
+}

@@ -61,7 +61,7 @@ export const CANDIDATES = [
 
 const key = (overrides, id) => crypto.createHash('sha1').update(JSON.stringify([SYMBOL, '4h', Object.entries(overrides).sort(), id])).digest('hex').slice(0, 12);
 
-async function load() {
+export async function load(SYMBOL = (process.argv[2] || 'SOLUSDT').toUpperCase()) {
   let d = new DataBot(new BinanceClient({ baseUrl: 'https://fapi.binance.com' }));
   try { await d.symbolFilters([SYMBOL]); } catch { d = new SpotDataBot(new BinanceClient({ baseUrl: SPOT_DATA_URL })); }
   const f = await d.symbolFilters([SYMBOL]);

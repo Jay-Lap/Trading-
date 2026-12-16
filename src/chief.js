@@ -10,6 +10,7 @@ import { generateSignal } from './bots/strategy.js';
 import { committeeConviction } from './bots/committee.js';
 import { sizePosition, checkDailyLimit, allowEntry, rankCandidates, reanchor, applyTier, liquidityDrop, TIERS } from './bots/risk.js';
 import { buildDailyReport } from './bots/report.js';
+import { perfStats, perfMarkdown } from './lib/perf.js';
 import { entryContext } from './lib/context.js';
 import { ExchangeBroker, PaperBroker } from './bots/execution.js';
 import { ExitBot } from './bots/exit.js';
@@ -191,6 +192,14 @@ export async function tick(team) {
 async function writeSnapshot(team, cfg, equity, open, held, newCandle) {
   const { r, broker, data } = team;
   r.state.equityPeak = Math.max(r.state.equityPeak ?? 0, equity);
+  // One equity point per UTC day (last value wins) for Sharpe / monthly returns in the daily report.
+  const daily = (r.state.equityDaily ??= {});
+  if (!Object.keys(daily).length) {
+    const first = r.readJournal()[0]?.time, startEq = Number(process.env.START_EQUITY);
+    if (first && startEq > 0) daily[first.slice(0, 10)] = startEq;
+  }
+  daily[new Date().toISOString().slice(0, 10)] = +equity.toFixed(4);
+  for (const k of Object.keys(daily).sort().slice(0, -1500)) delete daily[k];
   const positions = [];
   for (const symbol of Object.keys(open)) {
     const p = held[symbol] ?? await broker.position(symbol);
@@ -212,10 +221,11 @@ async function writeSnapshot(team, cfg, equity, open, held, newCandle) {
     book = portfolioRisk(r.state.riskModel, exp, equity);
   }
   const tier = cfg.autoTiers ? TIERS[r.state.tierHigh ?? 0] : null;
+  if (newCandle || !team.perf) { try { team.perf = livePerf(r); } catch { /* reporting only */ } }
   r.writeStatus({
     time: new Date().toISOString(), mode: cfg.mode, interval: cfg.interval, symbols: cfg.symbols, equity: +equity.toFixed(4),
     equityPeak: +r.state.equityPeak.toFixed(4), tier: tier?.name ?? null, riskPerTradePct: cfg.riskPerTradePct, leverage: cfg.leverage,
-    dailyHalted: Boolean(r.state.halted), positions, book,
+    dailyHalted: Boolean(r.state.halted), positions, book, perf: team.perf ?? null,
   });
 }
 
@@ -243,9 +253,22 @@ async function maybeDailyReport(team, cfg, equity) {
     }
     const tierName = cfg.autoTiers ? TIERS[r.state.tierHigh ?? 0].name : '';
     const rep = buildDailyReport({ day: prev, journal: r.readJournal(), equityStart: r.state.dayStartEquity, equityEnd: equity, positions, funding, tierName, mode: cfg.mode });
-    await r.saveReport(prev, rep.md);
+    let md = rep.md;
+    try { md += '\n\n' + perfMarkdown(livePerf(r)); } catch (e) { r.warn(`성과 지표 계산 실패: ${e.message}`); }
+    await r.saveReport(prev, md);
     r.info(`일일 보고서 ${prev}: 손실 ${rep.losses}건 · 수익 ${rep.wins}건 · 실현 순손익 ${rep.net >= 0 ? '+' : ''}${rep.net.toFixed(3)} USDT (reports/${prev}.md)`);
   } catch (e) { r.warn(`일일 보고서 생성 실패: ${e.message}`); }
+}
+
+// Live performance: daily equity points + closed trades net of both fees.
+export function livePerf(r) {
+  const j = r.readJournal(), opens = j.filter(x => x.event === 'OPEN');
+  const trades = j.filter(x => x.event === 'CLOSE').map(t => {
+    const o = [...opens].reverse().find(x => x.symbol === t.symbol && x.time <= t.time);
+    return { pnl: (t.pnl ?? 0) - (t.fee ?? 0) - (o?.fee ?? 0) };
+  });
+  const curve = Object.entries(r.state.equityDaily ?? {}).map(([d, equity]) => ({ t: Date.parse(d + 'T12:00:00Z'), equity }));
+  return perfStats(curve, trades);
 }
 
 async function main() {
