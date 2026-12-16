@@ -216,3 +216,6 @@ pre.report{white-space:pre-wrap;word-break:break-word;font:13px/1.6 ui-monospace
 .cmd input:focus{outline:0;border-color:var(--gold);box-shadow:0 0 0 2px rgba(237,184,107,.18)}
 .cmd input::placeholder{color:#6f8196}
 @media (max-width:860px){.cmd input{width:120px}}
+dialog{width:min(94%,860px)}
+.guideT{white-space:normal;text-align:left;font-size:13px;margin:6px 0 14px}.guideT th,.guideT td{text-align:left;padding:9px 10px;vertical-align:top;line-height:1.6}.guideT td:first-child{white-space:nowrap}
+.text ul{padding-left:18px}
