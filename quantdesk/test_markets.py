@@ -66,7 +66,7 @@ class Board(unittest.TestCase):
             assert 'assetclass=etf' in url
             return {'data':{'symbol':'QQQ','marketStatus':'Pre-Market','primaryData':{'lastSalePrice':'$626.53','percentageChange':'+0.45%'}}}
         if '/AAPL/' in url:
-            return {'data':{'symbol':'AAPL','marketStatus':'Open','primaryData':{'lastSalePrice':'$327.335','percentageChange':'-0.11%'}}}
+            return {'data':{'symbol':'AAPL','marketStatus':'U.S. Trading Session','primaryData':{'lastSalePrice':'$327.335','percentageChange':'-0.11%'}}}
         raise ValueError('down')
     def test_board(self):
         m.cache.clear()

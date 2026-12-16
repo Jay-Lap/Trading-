@@ -305,7 +305,8 @@ def board_us(k,asset):
     price=positive(str(p.get('lastSalePrice','')).replace('$','').replace(',',''))
     if not price:return None
     st=(d.get('marketStatus') or '').lower()
-    status='프리마켓' if 'pre' in st else '애프터마켓' if 'after' in st else '장중' if 'open' in st else '마감'
+    # Nasdaq says e.g. 'Pre-Market', 'U.S. Trading Session', 'After-Hours', 'Market Closed'
+    status='프리마켓' if 'pre' in st else '애프터마켓' if 'after' in st else '마감' if 'close' in st or not st else '장중'
     return dict(k=k,price=price,ch=pct_num(p.get('percentageChange')),cur='USD',status=status,stamp=int(time.time()*1000),ext=None,note=(p.get('lastTradeTimestamp') or '')[:40])
 def board(spec):
     items=[x for x in spec.split(',') if x][:40]
