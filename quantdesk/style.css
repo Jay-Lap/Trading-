@@ -276,11 +276,11 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .forms{align-items:end}
 @media(max-width:640px){
  /* 16px stops iOS from zooming in on tap; one height for every control */
- :is(#view,#toolbar) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select),#toolbar button{font-size:16px!important;line-height:1.2!important;font-family:inherit!important;height:42px!important;min-height:42px;box-sizing:border-box;padding:0 12px!important}
+ :is(#view,#toolbar) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select){font-size:16px!important;line-height:1.2;height:42px;min-height:42px;box-sizing:border-box}
  input[type=file]{height:auto;font-size:13px}
- .tools{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;width:100%;align-items:center}
- .tools>small{display:none}
- .tools>input[type=date],.tools>select,.tools>button{width:100%;margin:0}
+ .tools:has(>input[type=date]){display:grid!important;grid-template-columns:1fr 1fr;gap:8px;width:100%;align-items:center}
+ .tools:has(>input[type=date])>small{display:none}
+ .tools:has(>input[type=date])>:is(input,select,button){width:100%;margin:0;height:42px}
  .forms{grid-template-columns:1fr 1fr;gap:10px 12px}
  .forms label{min-width:0}
  table{font-size:12px}
@@ -300,3 +300,4 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .text .gHowc li p{margin:4px 0 0;font-size:14px;line-height:1.65}
 .gHowc,.gNumc{margin-top:0}
 @media(max-width:640px){.forms button,.forms .primary{height:42px;min-height:42px;box-sizing:border-box}}
+@media(max-width:640px){.tools>button{height:42px;min-height:42px;box-sizing:border-box}}
