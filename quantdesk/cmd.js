@@ -3,7 +3,7 @@
 const CMD_FUNCS=[[/^(BOT|내봇|봇)$/,()=>go(9),'내 봇'],[/^(RISK|PORT|위험)$/,()=>go(2),'위험 분석'],[/^(FA|FAC|FACTOR|BARRA|팩터)$/,()=>{bx.mode=0;go(5)},'팩터 분석'],
  [/^(N|NEWS|ECO|뉴스|매크로)$/,()=>go(6),'뉴스·매크로'],[/^(BOARD|MKT|MOST|보드)$/,()=>go(4),'마켓 보드'],[/^(LAB|QUANT|퀀트)$/,()=>go(7),'퀀트 랩'],
  [/^(RADAR|OMON|DVOL|레이더|옵션)$/,()=>{qd.idx=4;go(7)},'파생 레이더'],[/^(BT|BACKTEST|TEST|검증)$/,()=>go(1),'전략 검증'],[/^(DATA|데이터)$/,()=>go(3),'데이터 관리'],
- [/^(GP|LIVE|CHART|차트|시장)$/,()=>go(0),'시장 분석'],[/^(EQS|STOCK|STOCKS|주식)$/,()=>go(8),'주식']];
+ [/^(GP|LIVE|CHART|차트|시장)$/,()=>go(0),'코인'],[/^(EQS|STOCK|STOCKS|주식)$/,()=>go(8),'주식']];
 const CMD_COINS=new Set(['BTC','ETH','SOL','BNB','XRP','DOGE','ADA','AVAX','LINK','DOT','TRX','LTC','BCH','SUI','TON','NEAR','APT','ARB','OP','PEPE','SHIB','WIF','HYPE','ENA','TAO','AAVE','UNI','FIL','ATOM','INJ','SEI','TIA','ZEC','ETC','XLM','HBAR','ONDO','WLD','JUP','FET']);
 function runCommand(raw){
  let q=String(raw||'').trim().toUpperCase().replace(/\s*<?GO>?$/,'').replace(/USDT$/,'');

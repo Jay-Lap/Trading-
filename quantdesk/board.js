@@ -3,9 +3,56 @@ let stopBoard=()=>{},boardMode=0;
 const monitor={watch:new Set(['SOL','BTC','ETH']),alerts:new Map(),sort:'q',desc:true,page:0,query:'',scope:0,min:0,rank:0,limit:12};
 let compareSymbols=['BTC','ETH','SOL'],compareDays=30,compareDate='',compareRelative=0;
 function board(){
- $('toolbar').innerHTML=`<div class="flex"><h1>마켓 보드</h1>${segments('boardMode',['실시간 탐색','기간 비교'],boardMode)}</div><div id="boardTools" class="tools"></div>`;
+ $('toolbar').innerHTML=`<div class="flex"><h1>마켓 보드</h1>${segments('boardMode',['코인 전체','기간 비교','주식'],boardMode)}</div><div id="boardTools" class="tools"></div>`;
  setSeg('boardMode',i=>{boardMode=i;render()});
- if(boardMode)relativePage();else screener()
+ if(boardMode===2)stockBoard();else if(boardMode)relativePage();else screener()
+}
+// Stock board: watchlist + major U.S./Korean names in one table, refreshed every 15 s. Tap a row for the stock page.
+const STOCK_US=['SPY','QQQ','VOO','DIA','IWM','AAPL','MSFT','NVDA','AMZN','GOOGL','META','TSLA','AVGO','BRK-B','JPM','NFLX','AMD','PLTR','COIN','MSTR'];
+const STOCK_KR=['005930.KS','000660.KS','373220.KS','207940.KS','005380.KS','000270.KS','035420.KS','035720.KS','068270.KS','105560.KS','012450.KS','247540.KQ'];
+let stockBoardScope=0;
+function stockBoard(){
+ let active=true,timer=0,rows=new Map(),at=0,ctrl=null,sort={k:'',desc:true};
+ const lists=()=>[[...stockState.pins],STOCK_US,STOCK_KR][stockBoardScope].filter(k=>securityMap.has(k));
+ const spec=k=>isKR(k)?k:k+(securityMap.get(k)?.[3]==='ETF'?':e':':s');
+ const name=k=>{const r=securityMap.get(k);return isKR(k)?r[1]:k};
+ const sub=k=>{const r=securityMap.get(k);return isKR(k)?k.slice(0,6)+' · '+r[2]:String(r[1]).replace(/ - .*$| Common Stock.*$/,'').slice(0,34)};
+ $('boardTools').innerHTML=`<small id="clockBoard">${onlineDesk?'시세 조회 중':'서버 실행 시에만 시세를 받습니다'}</small>${button('reloadStocks','새로고침')}`;
+ $('view').innerHTML=`<section class="panel"><div class="between mb"><div class="flex"><h2>주식 보드</h2><span class="tag" id="stockBoardCount"></span></div>${segments('sbScope',['★ 관심','미국 대표','한국 대표'],stockBoardScope)}</div>
+ <div id="stockBoardTable"></div>
+ <p class="hint mt">미국: Nasdaq 실시간 · 프리마켓·애프터마켓 시간에는 그 가격과 전일 종가 대비 등락률. 한국: 네이버 · 정규장 가격과 NXT 시간외 가격을 따로 표시. 종목을 누르면 주식 화면으로 이동합니다. ★ 관심 종목은 주식 화면에서 별을 눌러 추가합니다.</p></section>`;
+ setSeg('sbScope',i=>{stockBoardScope=i;stockBoard()});
+ const money=(v,c)=>v==null?'—':c==='KRW'?fmt(v,0)+'원':'$'+fmt(v,2);
+ const chg=v=>v==null?'—':`<span class="${v>0?'pos':v<0?'neg':''}">${pct(v/100,2)}</span>`;
+ function draw(){
+  const keys=lists();
+  $('stockBoardCount').textContent=keys.length+'개';
+  if(!keys.length){$('stockBoardTable').innerHTML='<p class="hint">관심 종목이 없습니다. 주식 화면에서 종목 옆 별을 눌러 추가하세요.</p>';return}
+  let list=keys.map(k=>({k,r:rows.get(k)}));
+  if(sort.k)list.sort((a,b)=>{const x=a.r?.[sort.k],y=b.r?.[sort.k];if(x==null||y==null)return (x==null)-(y==null);return (x-y)*(sort.desc?-1:1)});
+  const head=['종목',`<button class="plain" data-sort="price">가격</button>`,`<button class="plain" data-sort="ch">등락률${sort.k==='ch'?(sort.desc?' ↓':' ↑'):''}</button>`,'시간외','상태'];
+  $('stockBoardTable').innerHTML=`<div class="scroll">${table(head,list.map(({k,r})=>`<tr class="click" data-stock="${esc(k)}">`+[
+   `<b>${esc(name(k))}</b><small class="sbSub">${esc(sub(k))}</small>`,money(r?.price,r?.cur),chg(r?.ch),
+   r?.ext?`${money(r.ext.price,r.cur)} ${chg(r.ext.ch)}<small class="sbSub">${esc(r.ext.label)}</small>`:'—',
+   r?`<span class="tag">${esc(r.status)}</span>`:'<small>불러오는 중</small>'].map(c=>`<td>${c}</td>`).join('')+'</tr>').join(''))}</div>`;
+  document.querySelectorAll('[data-stock]').forEach(t=>t.onclick=()=>{stockState.symbol=t.dataset.stock;go(8)});
+  document.querySelectorAll('[data-sort]').forEach(b=>b.onclick=e=>{e.stopPropagation();const k=b.dataset.sort;sort.desc=sort.k===k?!sort.desc:true;sort.k=k;draw()});
+ }
+ async function load(){
+  if(!active||!onlineDesk)return;
+  const keys=lists();if(!keys.length)return;
+  ctrl?.abort();ctrl=new AbortController();
+  try{
+   const r=await fetch('/market/board/'+keys.slice(0,40).map(spec).join(','),{credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
+   if(!r.ok)throw Error();
+   const d=await r.json();if(!active)return;
+   for(const x of d.rows||[])rows.set(x.k,x);at=d.at||Date.now();
+   $('clockBoard').textContent=when(at)+' KST 조회 · 15초마다';draw()
+  }catch(e){if(active&&e.name!=='AbortError')$('clockBoard').textContent='조회 실패 · 다시 시도 중'}
+ }
+ $('reloadStocks').onclick=load;
+ draw();load();timer=setInterval(()=>{if(!document.hidden)load()},15000);
+ stopBoard=()=>{active=false;clearInterval(timer);ctrl?.abort()}
 }
 function quoteOpen(s){
  if(book.has(s)){symbol=s;if(cfg.mode==='custom'&&!custom.has(s))cfg.mode='mom'}
@@ -165,7 +212,7 @@ function screener(){
   }catch(e){
    if(!active)return;
    failures++;reason=networkReason(e);
-   showMsg(reason+' · '+(valid()?'마지막 조회값을 표시합니다.':'자동 재시도 중입니다. 시장 분석 탭의 개별 시세 연결도 이용할 수 있습니다.'))
+   showMsg(reason+' · '+(valid()?'마지막 조회값을 표시합니다.':'자동 재시도 중입니다. 코인 탭의 개별 시세 연결도 이용할 수 있습니다.'))
   }finally{
    clearTimeout(watchdog);busy=false;next=feedTimer()+Math.max(waitLimit()*1000,failures?Math.min(60000,5000*2**Math.min(4,failures-1)):partial?30000:60000);
    if(active){draw();status()}

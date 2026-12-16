@@ -246,7 +246,7 @@ async function optionDesk(desk,k,asset){
 function coinProducts(){
  const option=coinMarket===3,desk=productDesk(),bases=option?['SOL','BTC','ETH','BNB','XRP','DOGE']:['BTC','ETH'];
  const base=bases.includes(liveSymbol)?liveSymbol:bases[0];
- $('toolbar').innerHTML=intro('시장 분석','Binance',coinMenus());
+ $('toolbar').innerHTML=intro('코인','Binance',coinMenus());
  bindCoin();
  $('view').innerHTML=`<section class="panel"><div class="between mb"><div class="flex"><h2>${base} · ${option?'옵션':'만기 선물'}</h2>${selectBox('underlying',bases.map(s=>[s,s]),base)}${button('coinReload','↻ 갱신')}</div><small>거래소 상장 계약 · UTC</small></div><div id="productTop"></div><div id="stockQuotes"></div><div id="stockTools"></div><div id="stockGraph"></div></section><div id="stockMetrics" class="stats mt"></div>`;
  stopLive=desk.dispose;

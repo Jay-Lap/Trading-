@@ -276,8 +276,58 @@ def cached(key,ttl,loader):
         if len(cache)>=90:cache.pop(next(iter(cache)))
         cache[key]=time.monotonic(),value
     return value
+# Market board: many quotes in one call. Korea from Naver (one batched request), U.S. from Nasdaq
+# (one request each, the same source as the stock page). Any symbol that fails is simply left out.
+def pct_num(s):
+    try:return float(str(s).replace('%','').replace(',','').replace('+',''))
+    except (TypeError,ValueError):return None
+def board_kr(codes):
+    out=[]
+    for i in range(0,len(codes),20):
+        part=codes[i:i+20]
+        rows=get('https://polling.finance.naver.com/api/realtime/domestic/stock/'+','.join(c.split('.')[0] for c in part))['datas']
+        byc={r.get('itemCode'):r for r in rows}
+        for k in part:
+            r=byc.get(k.split('.')[0])
+            if not r or not positive(r.get('closePrice')):continue
+            ext=r.get('overMarketPriceInfo') or {}
+            e=None
+            if positive(ext.get('overPrice')) and ext.get('localTradedAt'):
+                e=dict(price=positive(ext['overPrice']),ch=pct_num(ext.get('fluctuationsRatio')),label={'PRE_MARKET':'NXT 프리','AFTER_MARKET':'NXT 애프터'}.get(ext.get('tradingSessionType'),'NXT'),
+                       stamp=ms(datetime.fromisoformat(ext['localTradedAt'])))
+            out.append(dict(k=k,price=positive(r['closePrice']),ch=pct_num(r.get('fluctuationsRatio')),cur='KRW',
+                            status='장중' if r.get('marketStatus')=='OPEN' else '마감',stamp=ms(datetime.fromisoformat(r['localTradedAt'])) if r.get('localTradedAt') else None,ext=e))
+    return out
+def board_us(k,asset):
+    d=get(f"https://api.nasdaq.com/api/quote/{k.replace('-','.')}/info?assetclass={asset}")['data'] or {}
+    if (d.get('symbol') or '').upper()!=k.replace('-','.'):return None
+    p=d.get('primaryData') or {}
+    price=positive(str(p.get('lastSalePrice','')).replace('$','').replace(',',''))
+    if not price:return None
+    st=(d.get('marketStatus') or '').lower()
+    status='프리마켓' if 'pre' in st else '애프터마켓' if 'after' in st else '장중' if 'open' in st else '마감'
+    return dict(k=k,price=price,ch=pct_num(p.get('percentageChange')),cur='USD',status=status,stamp=int(time.time()*1000),ext=None,note=(p.get('lastTradeTimestamp') or '')[:40])
+def board(spec):
+    items=[x for x in spec.split(',') if x][:40]
+    kr=[x for x in items if re.fullmatch(KR,x)]
+    us=[(x[:-2],'etf' if x.endswith(':e') else 'stocks') for x in items if re.fullmatch(rf'{US}:[se]',x)]
+    rows=[]
+    if kr:
+        try:rows+=board_kr(kr)
+        except Exception:pass
+    if us:
+        from concurrent.futures import ThreadPoolExecutor
+        def one(a):
+            try:return board_us(*a)
+            except Exception:return None
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            rows+=[r for r in pool.map(one,us) if r]
+    if not rows:raise ValueError('empty')
+    return dict(rows=rows,source='Naver 실시간 · Nasdaq')
+
 def serve(path):
     routes=[
+        (rf'board/((?:(?:{KR}|{US}:[se]),){{0,39}}(?:{KR}|{US}:[se]))',10,lambda spec:board(spec)),
         (rf'quote/({stock})/(stocks|etf)',3,quote),
         (rf'chart/({stock})/(ext)',6,chart),
         (rf'chart/({stock}|K200=F|{future}|{usopt})/(1m|1d|1w|1M)',6,chart),

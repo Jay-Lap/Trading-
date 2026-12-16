@@ -308,3 +308,10 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .zoomBar button{height:26px;min-width:26px;padding:0 7px;border-radius:6px;border:1px solid #2e3c4c;background:#111a24e6;color:#cfdced;font:600 13px Arial;line-height:1;cursor:pointer}
 .zoomBar .zReset{display:none;font:500 11px inherit}.zoomBar.zoomed .zReset{display:inline-block}
 .chart canvas{cursor:grab}.chart canvas:active{cursor:grabbing}
+.sbSub{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:2px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coinDrop{position:absolute;left:0;top:calc(100% + 4px);z-index:20;width:min(340px,92vw);max-height:360px;overflow:auto;background:#121b25;border:1px solid #304052;border-radius:10px;box-shadow:0 10px 30px #0008;padding:6px}
+.coinDrop .cdHead{display:block;padding:4px 8px 6px;color:var(--muted)}
+.coinDrop button{display:grid;grid-template-columns:1fr auto 64px;gap:8px;align-items:center;width:100%;background:transparent;border:0;border-radius:7px;padding:8px;color:var(--fg);text-align:left;cursor:pointer;height:auto!important}
+.coinDrop button:hover,.coinDrop button:focus{background:#1d2a38}
+.coinDrop small{color:var(--muted);text-align:right}
+.coinDrop .cdHead{text-align:left}

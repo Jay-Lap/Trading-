@@ -7,6 +7,31 @@ const tfName=()=>intervals[liveInterval]+'봉';
 const openBar=(p,t)=>p&&p.t<=t&&t<=p.end;
 const coinMenus=()=>segments('coinMarket',['무기한 선물','현물','만기 선물','옵션'],coinMarket);
 const bindCoin=()=>setSeg('coinMarket',i=>{coinMarket=i;render()});
+// Every Binance USDT perpetual coin, by 24h volume, for the coin finder. Cached for a minute.
+let coinCache=null;
+async function allCoins(){
+ if(coinCache&&Date.now()-coinCache.at<60000)return coinCache.list;
+ const [info,t]=await Promise.all([publicData('/fapi/v1/exchangeInfo'),publicData('/fapi/v1/ticker/24hr')]);
+ const ok=new Set(info.symbols.filter(x=>x.contractType==='PERPETUAL'&&x.status==='TRADING'&&x.quoteAsset==='USDT'&&x.underlyingType==='COIN'&&/^[A-Z0-9]{2,18}USDT$/.test(x.symbol)).map(x=>x.symbol));
+ const list=t.filter(x=>ok.has(x.symbol)).map(x=>({s:x.symbol.slice(0,-4),ch:+x.priceChangePercent,q:+x.quoteVolume,p:+x.lastPrice})).sort((a,b)=>b.q-a.q);
+ coinCache={at:Date.now(),list};return list
+}
+function coinFinder(input,pick){
+ const box=document.createElement('div');box.className='coinDrop';box.hidden=true;input.parentElement.style.position='relative';input.parentElement.appendChild(box);
+ let list=null,loading=false;
+ const show=async()=>{
+  if(!list&&!loading){loading=true;box.hidden=false;box.innerHTML='<small>전체 코인 목록 불러오는 중…</small>';try{list=await allCoins()}catch{box.innerHTML='<small>목록을 불러오지 못했습니다. 기호를 직접 입력하세요.</small>';loading=false;return}loading=false}
+  if(!list)return;
+  const q=input.value.trim().toUpperCase().replace(/USDT$/,'');
+  const hits=(q?list.filter(c=>c.s.includes(q)).sort((a,b)=>(b.s.startsWith(q))-(a.s.startsWith(q))||b.q-a.q):list).slice(0,40);
+  box.hidden=false;
+  box.innerHTML=`<small class="cdHead">바이낸스 USDT 무기한 ${list.length}개 · 거래대금 순${q?' · "'+esc(q)+'" 검색':''}</small>`+(hits.map(c=>`<button type="button" data-coin="${c.s}"><b>${c.s}</b><span class="${c.ch>0?'pos':c.ch<0?'neg':''}">${pct(c.ch/100,2)}</span><small>${compact(c.q)}</small></button>`).join('')||'<small>일치하는 코인이 없습니다.</small>')
+ };
+ input.addEventListener('focus',show);input.addEventListener('input',show);
+ box.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-coin]');if(b){e.preventDefault();box.hidden=true;input.value='';pick(b.dataset.coin)}});
+ input.addEventListener('blur',()=>setTimeout(()=>box.hidden=true,150));
+ input.addEventListener('keydown',e=>{if(e.key==='Escape'){box.hidden=true;input.blur()}})
+}
 function startLive(){
  if(coinMarket>=2)return coinProducts();
  const spot=coinMarket===1,marketName=spot?'현물':'무기한 선물';
@@ -24,14 +49,15 @@ function startLive(){
   }
   liveSymbol=s;render()
  };
- $('toolbar').innerHTML=`<div class="flex"><h1>시장 분석</h1>${coinMenus()}${segments('marketMode',['실시간','과거 자료'],0)}</div>
- <div class="tools liveActions"><form id="liveAdd"><input id="livePair" placeholder="종목 기호" aria-label="추가할 코인 기호" maxlength="22" autocomplete="off" required><button>시세 조회</button></form>${button('retryLive','다시 연결')}${button('saveQuote',icon(4)+'시세 메모','primary')}</div>`;
+ $('toolbar').innerHTML=`<div class="flex"><h1>코인</h1>${coinMenus()}${segments('marketMode',['실시간','과거 자료'],0)}</div>
+ <div class="tools liveActions"><form id="liveAdd"><input id="livePair" placeholder="코인 찾기 · 전체" aria-label="코인 찾기" maxlength="22" autocomplete="off" required><button>열기</button></form>${button('retryLive','다시 연결')}${button('saveQuote',icon(4)+'시세 메모','primary')}</div>`;
  bindCoin();setSeg('marketMode',i=>{if(i){showLive=false;render()}});
  $('liveAdd').onsubmit=e=>{
   e.preventDefault();let s=$('livePair').value.trim().toUpperCase().replace(/USDT$/,'');
   if(!/^[A-Z0-9]{2,18}$/.test(s))return notice('예시처럼 종목 기호를 입력하세요. XRP 또는 XRPUSDT');
   onSelect(s)
  };
+ coinFinder($('livePair'),s=>onSelect(s));
  $('retryLive').onclick=()=>render();
  $('view').innerHTML=`<div class="notice failure" id="liveNote" role="status"></div>
  <div class="tickers live-cards">${keys.map(s=>`<button data-live="${s}" class="ticker ${s===base?'chosen':''}"><div><div class="coin">${badge(s)}${s}<small>/ USDT</small></div><strong>—</strong><span class="delta"></span><small class="stamp">연결 중</small></div></button>`).join('')}</div>

@@ -55,5 +55,32 @@ class Prices(unittest.TestCase):
             r=m.options('AAPL','stocks')['rows'][0]
             self.assertEqual(r['C']['code'],'AAPL991218C00330000')
             self.assertIsNone(r['P']['last'])
+class Board(unittest.TestCase):
+    def fake(self,url):
+        if 'naver' in url:
+            assert url.endswith('/005930,000660')
+            return {'datas':[{'itemCode':'005930','closePrice':'174,800','fluctuationsRatio':'1.81','marketStatus':'CLOSE','localTradedAt':'2026-12-16T20:00:00+09:00',
+                              'overMarketPriceInfo':{'overPrice':'174,700','fluctuationsRatio':'-0.06','tradingSessionType':'AFTER_MARKET','localTradedAt':'2026-12-16T20:00:00+09:00'}},
+                             {'itemCode':'000660','closePrice':'1,179,000','fluctuationsRatio':'-2.08','marketStatus':'OPEN'}]}
+        if '/QQQ/' in url:
+            assert 'assetclass=etf' in url
+            return {'data':{'symbol':'QQQ','marketStatus':'Pre-Market','primaryData':{'lastSalePrice':'$626.53','percentageChange':'+0.45%'}}}
+        if '/AAPL/' in url:
+            return {'data':{'symbol':'AAPL','marketStatus':'Open','primaryData':{'lastSalePrice':'$327.335','percentageChange':'-0.11%'}}}
+        raise ValueError('down')
+    def test_board(self):
+        m.cache.clear()
+        with patch.object(m,'get',side_effect=self.fake):
+            d,code=m.serve('board/AAPL:s,QQQ:e,BAD:s,005930.KS,000660.KS')
+        self.assertEqual(code,200)
+        r={x['k']:x for x in d['rows']}
+        self.assertEqual(set(r),{'AAPL','QQQ','005930.KS','000660.KS'})   # failing symbol left out
+        self.assertEqual((r['AAPL']['price'],r['AAPL']['ch'],r['AAPL']['status']),(327.335,-0.11,'장중'))
+        self.assertEqual((r['QQQ']['ch'],r['QQQ']['status']),(0.45,'프리마켓'))
+        self.assertEqual((r['005930.KS']['price'],r['005930.KS']['ext']['label'],r['000660.KS']['ch']),(174800,'NXT 애프터',-2.08))
+    def test_board_routes(self):
+        for bad in ['board/aapl:s','board/AAPL','board/'+','.join(['AAPL:s']*41),'board/AAPL:s,,QQQ:e']:
+            self.assertEqual(m.serve(bad)[1],404,bad)
+
 if __name__=='__main__':unittest.main()
 
