@@ -212,27 +212,27 @@ function botPositions(d){
   <div class="stats">${stat('지금 손익',badgeVal(botNum(a.pnl),botSign(botNum(a.pnl),3)),'USDT')}${stat('진입가 → 현재가',price(entry)+' → '+price(mark),'')}${stat('손절되면',`<span class="neg">${botSign(stopPnl)}</span>`,'USDT')}${stat('익절되면',`<span class="pos">${botSign(tpPnl)}</span>`,'USDT')}${stat('움직이는 금액',fmt(botNum(a.notional)),'USDT')}</div>${bar}</div>`}).join('')}
  <p class="hint mt">손절·익절 주문은 거래소에 걸려 있습니다. 이 화면은 읽기만 합니다.</p></section>`
 }
-function botLine(points,{h=170,bands=[],color='#55E2BD'}={}){
- if(points.length<2)return '<p class="hint">자료가 더 쌓이면 그래프가 보입니다.</p>';
- const W=600,P=30,ys=points.map(p=>p.y).concat(bands),mn=Math.min(...ys),mx=Math.max(...ys),r=mx-mn||1;
- const X=i=>P+i*(W-P*2)/(points.length-1),Y=v=>h-P-(v-mn)/r*(h-P*2);
- const path=points.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(p.y).toFixed(1)).join(' ');
- const g=bands.map(b=>`<line x1="${P}" x2="${W-P}" y1="${Y(b).toFixed(1)}" y2="${Y(b).toFixed(1)}" stroke="#4a5868" stroke-dasharray="4 4"/><text x="${W-P+3}" y="${(Y(b)+4).toFixed(1)}" font-size="10" fill="#99a9bc">${b}</text>`).join('');
- const last=points.at(-1);
- return `<svg viewBox="0 0 ${W} ${h}" role="img" style="width:100%;height:auto">${g}<path d="${path}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${X(points.length-1).toFixed(1)}" cy="${Y(last.y).toFixed(1)}" r="4" fill="${color}"/>
- <text x="${P}" y="${h-8}" font-size="10" fill="#99a9bc">${esc(points[0].l)}</text><text x="${W-P}" y="${h-8}" font-size="10" fill="#99a9bc" text-anchor="end">${esc(last.l)}</text><text x="${P}" y="12" font-size="10" fill="#99a9bc">최고 ${fmt(mx)}</text></svg>`
-}
+const botPlots=[];
+const botMs=t=>{const v=Date.parse(t);return Number.isFinite(v)?v:null};
 function botEquity(d){
- const closes=d.journal.filter(t=>t.event==='CLOSE'&&Number.isFinite(t.pnl)).slice().reverse();
+ const closes=d.journal.filter(t=>t.event==='CLOSE'&&Number.isFinite(t.pnl)&&botMs(t.time)).slice().sort((a,b)=>botMs(a.time)-botMs(b.time));
  const e=botNum(d.status?.equity),base=d.startEquity??(e!=null?e-sum(closes.map(t=>t.pnl)):0);
- let eq=base;const pts=[{y:base,l:'시작'}];
- for(const t of closes){eq+=t.pnl;pts.push({y:eq,l:safeTime(t.time).slice(5)})}
- if(e!=null)pts.push({y:e,l:'지금'});
- return botLine(pts)+'<p class="hint">시작 → 청산마다 → 지금(미실현 손익 포함) 순서입니다.</p>'
+ const firstSeen=Math.min(...d.decisions.map(x=>botMs(x.time)).filter(Boolean),...closes.map(t=>botMs(t.time)-4*H));
+ let eq=base;const pts=[{t:Number.isFinite(firstSeen)?firstSeen:Date.now()-DAY,v:base}];
+ for(const t of closes){eq+=t.pnl;pts.push({t:botMs(t.time),v:eq})}
+ if(e!=null)pts.push({t:Math.max(Date.now(),pts.at(-1).t+1),v:e});
+ if(pts.length<2)return '<p class="hint">자료가 더 쌓이면 그래프가 보입니다.</p>';
+ botPlots.push(['botEqChart',pts.map(p=>({t:p.t})),[{v:pts.map(p=>p.v),name:'잔고',color:'#55E2BD',fill:true,width:2}],v=>fmt(v,2)]);
+ return chartBox(true,'botEqChart')+'<p class="hint">시작 → 청산마다 → 지금(미실현 손익 포함) 순서입니다. 확대: 휠·두 손가락·+ 버튼.</p>'
 }
 function botConviction(d){
- const ds=d.decisions.filter(x=>Number.isFinite(x.conviction)).slice(0,60).reverse();
- return botLine(ds.map(x=>({y:x.conviction,l:safeTime(x.time).slice(5)})),{bands:[0.5,0,-0.5],color:'#7AAAFF'})+'<p class="hint">+0.5 위는 사자, −0.5 아래는 팔자 신호입니다(점선). 추세 강도(ADX) 20 이상, 손절폭 6% 이하일 때만 진입합니다.</p>'
+ const ds=d.decisions.filter(x=>Number.isFinite(x.conviction)&&botMs(x.time)).slice().sort((a,b)=>botMs(a.time)-botMs(b.time));
+ if(ds.length<2)return '<p class="hint">자료가 더 쌓이면 그래프가 보입니다.</p>';
+ const flat=v=>ds.map(()=>v);
+ botPlots.push(['botCvChart',ds.map(x=>({t:botMs(x.time)})),[
+  {v:flat(0.5),name:'사자 기준',color:'#4a5868',dash:[4,4],width:1,noTip:true},{v:flat(-0.5),name:'팔자 기준',color:'#4a5868',dash:[4,4],width:1,noTip:true},{v:flat(0),name:'0',color:'#2b3644',width:1,noTip:true},
+  {v:ds.map(x=>x.conviction),name:'확신',color:'#7AAAFF',width:2}],v=>fmt(v,2)]);
+ return chartBox(true,'botCvChart')+'<p class="hint">+0.5 위는 사자, −0.5 아래는 팔자 신호입니다(점선). 추세 강도(ADX) 20 이상, 손절폭 6% 이하일 때만 진입합니다.</p>'
 }
 function botDecisions(d){
  const rows=d.decisions.slice(0,15).map(x=>tr([safeTime(x.time).slice(5),esc((x.symbol||'').replace('USDT','')),price(botNum(x.price)),Number.isFinite(x.conviction)?badgeVal(x.conviction,botSign(x.conviction)):'—',Number.isFinite(x.adx)?fmt(x.adx,0):'—',`<span class="tag">${esc(BOT_DEC[x.decision]||x.decision)}${x.want?' '+(x.want==='LONG'?'롱':'숏'):''}</span>`,`<small>${esc(botWhy(x))}</small>`])).join('');
@@ -286,8 +286,9 @@ function botPage(){
   const age=Number.isFinite(Date.parse(s.time))?Math.round((Date.now()-Date.parse(s.time))/60000):null;
   statusTop(d.demo?'데모 데이터':isFile?'파일 분석':lag?'봇 응답 없음'+(age!=null?' '+age+'분':''):'봇 정상 작동',!lag);
   $('botMessage').textContent=(d.demo?'데모용 예시 데이터입니다. 실제 계좌·실제 거래가 아닙니다':isFile?'사용자 제공 파일 · 실시간 연결 없음':d.stale?'봇 기록이 늦습니다 · 마지막 기록 '+safeTime(s.time)+' KST':'자동 갱신 30초 · 봇 기록 '+safeTime(s.time)+' KST')+' · 읽기 전용 (주문 기능 없음)';
+  botPlots.length=0;
   $('botSummary').innerHTML=botAlerts(d)+botKpis(d)+botPositions(d)+
-   `<div class="row2 mt"><section class="panel"><h2 class="mb">잔고 흐름 <small>청산된 거래 기준</small></h2>${botEquity(d)}</section>
+   `<div class="row2 mt"><section class="panel"><h2 class="mb">잔고 흐름 <small>USDT · 청산된 거래 기준</small></h2>${botEquity(d)}</section>
    <section class="panel"><h2 class="mb">위원회 판단 흐름 <small>확신 점수</small></h2>${botConviction(d)}</section></div>
    <section class="panel mt"><h2 class="mb">최근 판단</h2>${botDecisions(d)}</section>
    <div class="row2 mt"><section class="panel"><h2 class="mb">시장 심리 <small>봇이 4시간마다 기록</small></h2>${botSentiment(d)}</section>
@@ -297,6 +298,7 @@ function botPage(){
    <section class="panel mt"><div class="between mb"><h2>일일 보고서</h2>${d.reports.length?selectBox('repSel',[['','날짜 선택'],...d.reports.map(v=>[v,v])],repDay):''}</div><pre id="repText" class="report">${d.reports.length?'날짜를 고르면 보고서가 여기에 나옵니다. (매일 09시 KST)':'아직 보고서가 없습니다.'}</pre></section>
    <section class="panel mt"><div class="between"><h2>가상 필터 검토</h2>${button('toShadow','전략 검증으로 이동 →')}</div>
    <p class="hint mt">최근 판단은 체결이나 목표 포지션과 다릅니다. A~E 비교를 위해 데이터 관리에서 별도의 time_utc,side 파일을 먼저 불러오세요. 비교 결과와 X 게시물은 거래 봇으로 전송하지 않습니다.</p></section>`;
+  for(const [id,pts,lines,f] of botPlots)if($(id))plotIn($(id),pts,lines,false,false,false,true,f);
   if($('botRisk')){
    $('botRisk').disabled=!d.riskOK||(!isFile&&d.stale);
    $('botRisk').onclick=()=>{

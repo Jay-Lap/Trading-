@@ -63,16 +63,19 @@ function render(){
  $('export').onclick=()=>save(`${symbol}USDT_4h_${tab===3?'all':asOf}.csv`,tab===3?raw[symbol]:raw[symbol].trim().split('\n').slice(0,visible(symbol).length+1).join('\n'));
  try{[market,backtest,risk,manage][tab]()}catch(e){$('view').innerHTML='<div class="notice failure"></div>';$('view').firstChild.textContent=e.message;$('export').disabled=true;console.error(e)}
 }
+// plotIn draws into a given .chart element instead of the page's single #graph (several charts on one page)
+let plotHost=null;const zoomMemo={};
+function plotIn(host,...args){plotHost=host;try{plot(...args)}finally{plotHost=null}}
 function plot(a,lines,candles=false,volume=false,percent=false,local=false,format=price){
- let canvas=$('graph'),box=canvas.parentElement,tip=$('tip'),ctx=canvas.getContext('2d'),n=a.length;
+ let canvas=plotHost?plotHost.querySelector('canvas'):$('graph'),box=canvas.parentElement,tip=plotHost?plotHost.querySelector('.tip'):$('tip'),ctx=canvas.getContext('2d'),n=a.length;
  // zoom / pan: the view is the last `span` points ending `back` points before the newest one
  const full=a,fullLines=lines,N=full.length,MIN=Math.min(N,12);
  const last=full.at(-1),ref=Math.abs(last?.c??fullLines[0]?.v?.at(-1)??1)||1;
  const sig=[N>1?full[1].t-full[0].t:0,candles,fullLines.length,Math.round(Math.log10(ref))].join('|');
- let z=canvas.zoom;
+ let z=canvas.zoom||(canvas.id!=='graph'?zoomMemo[canvas.id]:null);
  if(!z||z.sig!==sig||Math.abs(N-z.n)>5||last?.t<z.last)z={sig,span:N,back:0,n:N,last:last?.t};
  else{if(z.back>0)z.back+=N-z.n;z.n=N;z.last=last?.t}
- canvas.zoom=z;
+ canvas.zoom=z;if(canvas.id!=='graph')zoomMemo[canvas.id]=z;
  const clampZ=()=>{z.span=Math.round(Math.min(N,Math.max(MIN,z.span)));z.back=Math.round(Math.min(N-z.span,Math.max(0,z.back)))};
  clampZ();
  let geo={left:3,right:100};
@@ -117,8 +120,8 @@ function plot(a,lines,candles=false,volume=false,percent=false,local=false,forma
    if(candles){rule(x(i),y(p.h),x(i),y(p.l),col);ctx.fillStyle=col;ctx.fillRect(x(i)-sw/2,Math.min(y(p.c),y(p.o)),sw,Math.max(1,Math.abs(y(p.c)-y(p.o))))}
   });
   for(let s of lines){
-   ctx.beginPath();ctx.strokeStyle=s.color;ctx.lineWidth=s.width||1.5;
-   s.v.forEach((v,i)=>i?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v)));ctx.stroke();
+   ctx.beginPath();ctx.strokeStyle=s.color;ctx.lineWidth=s.width||1.5;ctx.setLineDash(s.dash||[]);
+   s.v.forEach((v,i)=>i?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v)));ctx.stroke();ctx.setLineDash([]);
    if(s.fill){
     let gradient=ctx.createLinearGradient(0,top,0,low);gradient.addColorStop(0,s.color+'38');gradient.addColorStop(1,s.color+'00');ctx.fillStyle=gradient;ctx.lineTo(x(s.v.length-1),low);ctx.lineTo(x(0),low);ctx.closePath();ctx.fill()
    }
@@ -131,7 +134,7 @@ function plot(a,lines,candles=false,volume=false,percent=false,local=false,forma
   }
   if(index>=0){
    let i=index,p=a[i];ctx.setLineDash([4,3]);rule(x(i),top,x(i),bt,muted);ctx.setLineDash([]);
-   tip.innerHTML=`<b>${when(p.t,local)} ${local?'KST':'UTC'}${p.extended?' · 시간외':''}</b><br>`+(volume?`시 ${format(p.o)} · 고 ${format(p.h)}<br>저 ${format(p.l)} · 종 ${format(p.c)}<br>거래량 ${compact(p.v)}<br>`:'')+lines.map(s=>`<span style="color:${s.color}">${s.name} ${percent?pct(s.v[i]):format(s.v[i])}</span>`).join('<br>');
+   tip.innerHTML=`<b>${when(p.t,local)} ${local?'KST':'UTC'}${p.extended?' · 시간외':''}</b><br>`+(volume?`시 ${format(p.o)} · 고 ${format(p.h)}<br>저 ${format(p.l)} · 종 ${format(p.c)}<br>거래량 ${compact(p.v)}<br>`:'')+lines.filter(s=>!s.noTip).map(s=>`<span style="color:${s.color}">${s.name} ${percent?pct(s.v[i]):format(s.v[i])}</span>`).join('<br>');
    tip.style.display='block';tip.style.top='6px';tip.style.left=Math.max(0,Math.min(w-tip.offsetWidth,x(i)>w*.5?x(i)-tip.offsetWidth-13:x(i)+13))+'px'
   }else tip.style.display='none';
   }
@@ -172,10 +175,10 @@ function plot(a,lines,candles=false,volume=false,percent=false,local=false,forma
  const bar=box.querySelector('.zoomBar');
  if(bar)bar.onclick=e=>{const b=e.target.closest('[data-z]');if(!b)return;const k=b.dataset.z;
   if(k==='reset'){z.span=N;z.back=0;draw()}else zoomAt(k==='in'?0.6:1/0.6,geo.right)};
- chartDraw=draw;draw()
+ canvas.redraw=draw;if(!plotHost)chartDraw=draw;draw()
 }
-window.addEventListener('resize',()=>chartDraw?.());
-const chartBox=(sm=false)=>`<div class="chart ${sm?'smallchart':''}"><canvas id="graph" aria-label="시계열 차트 · 휠·두 손가락으로 확대, 끌어서 이동, 두 번 눌러 전체 보기"></canvas><div class="tip" id="tip"></div><div class="zoomBar"><button type="button" data-z="in" aria-label="확대">+</button><button type="button" data-z="out" aria-label="축소">−</button><button type="button" data-z="reset" class="zReset">전체</button></div></div>`;
+window.addEventListener('resize',()=>{chartDraw?.();document.querySelectorAll('.chart canvas:not(#graph)').forEach(c=>c.isConnected&&c.redraw?.())});
+const chartBox=(sm=false,id='')=>`<div class="chart ${sm?'smallchart':''}"${id?` id="${id}"`:''}><canvas id="${id?id+'C':'graph'}" aria-label="시계열 차트 · 휠·두 손가락으로 확대, 끌어서 이동, 두 번 눌러 전체 보기"></canvas><div class="tip"${id?'':' id="tip"'}></div><div class="zoomBar"><button type="button" data-z="in" aria-label="확대">+</button><button type="button" data-z="out" aria-label="축소">−</button><button type="button" data-z="reset" class="zReset">전체</button></div></div>`;
 const legend=series=>`<div class="legend">${series.map(s=>`<span style="color:${s.color}"><i></i>${s.name}</span>`).join('')}</div>`;
 function market(){
  let all=visible(symbol),a=all.slice(-6*period),p=a.at(-1),last=all.slice(-6),change=p.c/all.at(-7).c-1;
