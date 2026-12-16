@@ -65,8 +65,23 @@ function render(){
 }
 function plot(a,lines,candles=false,volume=false,percent=false,local=false,format=price){
  let canvas=$('graph'),box=canvas.parentElement,tip=$('tip'),ctx=canvas.getContext('2d'),n=a.length;
- let index=canvas.hoverAt==null?-1:Math.min(n-1,canvas.hoverAt);
+ // zoom / pan: the view is the last `span` points ending `back` points before the newest one
+ const full=a,fullLines=lines,N=full.length,MIN=Math.min(N,12);
+ const last=full.at(-1),ref=Math.abs(last?.c??fullLines[0]?.v?.at(-1)??1)||1;
+ const sig=[N>1?full[1].t-full[0].t:0,candles,fullLines.length,Math.round(Math.log10(ref))].join('|');
+ let z=canvas.zoom;
+ if(!z||z.sig!==sig||Math.abs(N-z.n)>5||last?.t<z.last)z={sig,span:N,back:0,n:N,last:last?.t};
+ else{if(z.back>0)z.back+=N-z.n;z.n=N;z.last=last?.t}
+ canvas.zoom=z;
+ const clampZ=()=>{z.span=Math.round(Math.min(N,Math.max(MIN,z.span)));z.back=Math.round(Math.min(N-z.span,Math.max(0,z.back)))};
+ clampZ();
+ let geo={left:3,right:100};
+ let index=canvas.hoverAt==null?-1:Math.min(z.span-1,canvas.hoverAt);
  function draw(){
+  clampZ();
+  {const f=N-z.back-z.span,t=N-z.back;a=full.slice(f,t);lines=fullLines.map(s=>({...s,v:s.v.slice(f,t)}));n=a.length}
+  if(index>=n)index=n-1;
+  const zb=box.querySelector('.zoomBar');if(zb)zb.classList.toggle('zoomed',z.span<N);
   let w=box.clientWidth,h=box.clientHeight,dpr=window.devicePixelRatio||1;
   canvas.width=w*dpr;canvas.height=h*dpr;ctx.scale(dpr,dpr);
   let left=3,right=w-(w>430?78:64),top=11,bt=h-27,low=volume?bt-h*.20:bt-4;
@@ -74,7 +89,7 @@ function plot(a,lines,candles=false,volume=false,percent=false,local=false,forma
   if(candles)vals.push(...a.flatMap(p=>[p.h,p.l]));
   let min=Infinity,max=-Infinity;for(let v of vals){min=Math.min(min,v);max=Math.max(max,v)}
   let gap=(max-min||1)*.07;min-=gap;max+=gap;
-  let dx=(right-left)/n,x=i=>left+(i+.5)*dx,y=v=>top+(low-top)*(max-v)/(max-min);
+  let dx=(right-left)/n,x=i=>left+(i+.5)*dx,y=v=>top+(low-top)*(max-v)/(max-min);geo={left,right,dx};
   let rule=(x1,y1,x2,y2,color)=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=color;ctx.stroke()};
   ctx.font='11px Arial';ctx.fillStyle=muted;ctx.textBaseline='middle';
   if(a.some(p=>p.extended)){
@@ -119,13 +134,48 @@ function plot(a,lines,candles=false,volume=false,percent=false,local=false,forma
    tip.innerHTML=`<b>${when(p.t,local)} ${local?'KST':'UTC'}${p.extended?' · 시간외':''}</b><br>`+(volume?`시 ${format(p.o)} · 고 ${format(p.h)}<br>저 ${format(p.l)} · 종 ${format(p.c)}<br>거래량 ${compact(p.v)}<br>`:'')+lines.map(s=>`<span style="color:${s.color}">${s.name} ${percent?pct(s.v[i]):format(s.v[i])}</span>`).join('<br>');
    tip.style.display='block';tip.style.top='6px';tip.style.left=Math.max(0,Math.min(w-tip.offsetWidth,x(i)>w*.5?x(i)-tip.offsetWidth-13:x(i)+13))+'px'
   }else tip.style.display='none';
-  canvas.onpointermove=e=>{let i=Math.min(n-1,Math.max(0,Math.floor((e.clientX-canvas.getBoundingClientRect().left-left)/dx)));if(index!==i){index=i;canvas.hoverAt=i;draw()}};
-  canvas.onpointerleave=()=>{index=-1;canvas.hoverAt=null;draw()}
+  }
+ // zoom so the point under `px` (canvas x) stays put; factor > 1 shows more points
+ function zoomAt(factor,px){
+  const r=Math.min(1,Math.max(0,(px-geo.left)/(geo.right-geo.left))),f=N-z.back-z.span,c=f+r*z.span;
+  const span=Math.min(N,Math.max(MIN,z.span*factor)),nf=c-r*span;
+  z.span=span;z.back=N-(nf+span);clampZ();draw()
  }
+ const pts=new Map();let drag=null,pinch=null,moved=false,lastTap=0;
+ const hover=e=>{let i=Math.min(n-1,Math.max(0,Math.floor((e.clientX-canvas.getBoundingClientRect().left-geo.left)/geo.dx)));if(index!==i){index=i;canvas.hoverAt=i;draw()}};
+ canvas.onwheel=e=>{e.preventDefault();const r=canvas.getBoundingClientRect();zoomAt(Math.pow(1.0015,e.deltaY||0),e.clientX-r.left)};
+ canvas.onpointerdown=e=>{
+  pts.set(e.pointerId,e.clientX);moved=false;
+  if(pts.size===2){const [x1,x2]=[...pts.values()];pinch={d:Math.abs(x1-x2)||1,span:z.span,mid:(x1+x2)/2-canvas.getBoundingClientRect().left};drag=null}
+  else drag={x:e.clientX,back:z.back};
+  if(e.pointerType==='mouse')canvas.setPointerCapture?.(e.pointerId)
+ };
+ canvas.onpointermove=e=>{
+  if(pts.has(e.pointerId))pts.set(e.pointerId,e.clientX);
+  if(pinch&&pts.size>=2){const [x1,x2]=[...pts.values()];const d=Math.abs(x1-x2)||1;zoomAt(pinch.span*pinch.d/d/z.span,pinch.mid);moved=true;return}
+  if(drag&&(e.pointerType!=='mouse'||e.buttons&1)){
+   const dxp=e.clientX-drag.x;
+   if(Math.abs(dxp)>4){moved=true;z.back=drag.back+dxp/geo.dx;index=-1;canvas.hoverAt=null;clampZ();draw();return}
+  }
+  if(e.pointerType==='mouse'&&!(e.buttons&1))hover(e)
+ };
+ const up=e=>{
+  pts.delete(e.pointerId);if(pts.size<2)pinch=null;
+  if(e.type==='pointerup'&&!moved&&e.pointerType!=='mouse'){
+   const now=Date.now();if(now-lastTap<320){z.span=N;z.back=0;index=-1;canvas.hoverAt=null;draw()}else hover(e);lastTap=now
+  }
+  if(!pts.size)drag=null
+ };
+ canvas.onpointerup=up;canvas.onpointercancel=up;
+ canvas.onpointerleave=e=>{if(e.pointerType==='mouse'&&!(e.buttons&1)){index=-1;canvas.hoverAt=null;draw()}};
+ canvas.ondblclick=()=>{z.span=N;z.back=0;draw()};
+ const bar=box.querySelector('.zoomBar');
+ if(bar)bar.onclick=e=>{const b=e.target.closest('[data-z]');if(!b)return;const k=b.dataset.z;
+  if(k==='reset'){z.span=N;z.back=0;draw()}else zoomAt(k==='in'?0.6:1/0.6,geo.right)};
  chartDraw=draw;draw()
 }
 window.addEventListener('resize',()=>chartDraw?.());
-const chartBox=(sm=false)=>`<div class="chart ${sm?'smallchart':''}"><canvas id="graph" aria-label="시계열 차트"></canvas><div class="tip" id="tip"></div></div>`;
+const chartBox=(sm=false)=>`<div class="chart ${sm?'smallchart':''}"><canvas id="graph" aria-label="시계열 차트 · 휠·두 손가락으로 확대, 끌어서 이동, 두 번 눌러 전체 보기"></canvas><div class="tip" id="tip"></div><div class="zoomBar"><button type="button" data-z="in" aria-label="확대">+</button><button type="button" data-z="out" aria-label="축소">−</button><button type="button" data-z="reset" class="zReset">전체</button></div></div>`;
 const legend=series=>`<div class="legend">${series.map(s=>`<span style="color:${s.color}"><i></i>${s.name}</span>`).join('')}</div>`;
 function market(){
  let all=visible(symbol),a=all.slice(-6*period),p=a.at(-1),last=all.slice(-6),change=p.c/all.at(-7).c-1;
