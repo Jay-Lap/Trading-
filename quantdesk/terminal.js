@@ -269,8 +269,8 @@ function botPage(){
   const {status:s,positions:p}=d;
   const isFile=!connectedBot,lag=isFile||d.stale;
   const age=Number.isFinite(Date.parse(s.time))?Math.round((Date.now()-Date.parse(s.time))/60000):null;
-  statusTop(isFile?'파일 분석':lag?'봇 응답 없음'+(age!=null?' '+age+'분':''):'봇 정상 작동',!lag);
-  $('botMessage').textContent=(isFile?'사용자 제공 파일 · 실시간 연결 없음':d.stale?'⚠️ 봇 기록이 늦습니다 · 마지막 기록 '+safeTime(s.time)+' KST':'자동 갱신 30초 · 봇 기록 '+safeTime(s.time)+' KST')+' · 읽기 전용 (주문 기능 없음)';
+  statusTop(d.demo?'데모 데이터':isFile?'파일 분석':lag?'봇 응답 없음'+(age!=null?' '+age+'분':''):'봇 정상 작동',!lag);
+  $('botMessage').textContent=(d.demo?'⚠️ 데모용 예시 데이터입니다. 실제 계좌·실제 거래가 아닙니다':isFile?'사용자 제공 파일 · 실시간 연결 없음':d.stale?'⚠️ 봇 기록이 늦습니다 · 마지막 기록 '+safeTime(s.time)+' KST':'자동 갱신 30초 · 봇 기록 '+safeTime(s.time)+' KST')+' · 읽기 전용 (주문 기능 없음)';
   $('botSummary').innerHTML=botAlerts(d)+botKpis(d)+botPositions(d)+
    `<div class="row2 mt"><section class="panel"><h2 class="mb">잔고 흐름 <small>청산된 거래 기준</small></h2>${botEquity(d)}</section>
    <section class="panel"><h2 class="mb">위원회 판단 흐름 <small>확신 점수</small></h2>${botConviction(d)}</section></div>
@@ -320,6 +320,7 @@ function botPage(){
    try{if(file.size>3000000)throw Error('3MB 이하 JSON 파일을 사용하세요.');let data=normalizeBot(JSON.parse(await file.text()));if(valid()){lastBotFile=data;show(data)}}
    catch{if(valid())notice('기존 대시보드의 /api/all 형식 JSON을 확인하세요.')}
   };
+  if(!lastBotFile&&window.QD_DEMO?.bot){const b=structuredClone(window.QD_DEMO.bot);b.now=new Date().toISOString();b.status.time=b.now;lastBotFile=normalizeBot(b);lastBotFile.demo=true}
   if(lastBotFile)show(lastBotFile);
   else $('botSummary').innerHTML=`<section class="panel qdBrief"><h2>봇 기록을 연결하기 전입니다</h2><p>이 검토판은 운영 계정에 접근하지 않습니다. Claude용 통합 파일을 기존 인증 대시보드에 적용하면 /api/all에서 상태를 읽습니다. 이곳에서는 비밀값과 계좌 식별자를 제거한 JSON 파일로 확인할 수 있습니다.</p></section><div class="stats mt">${stat('연결 대상','Trading-','기존 대시보드')}${stat('운영 모드','—','서버 기록 대기')}${stat('보유 포지션','—','기록 제공 전')}${stat('주문 권한','없음','읽기 전용','pos')}</div>`
  }

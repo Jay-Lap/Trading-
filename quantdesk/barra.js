@@ -42,12 +42,13 @@ function factorPage(){
  $('toolbar').innerHTML=`<div class="flex"><h1>팩터 분석</h1><span class="tag">Barra 방식 · 7요인 · 코인 다수</span></div><div class="tools">${segments('fxMode',['Barra 다요인','간단 3요인'],0)}</div>`;
  setSeg('fxMode',i=>{bx.mode=i;factorPage()});
  $('view').innerHTML=`<div id="bxTop"><p class="hint">모형을 불러오는 중… (처음에는 30초쯤 걸릴 수 있습니다)</p></div>`;
- if(!onlineDesk){$('bxTop').innerHTML='<p class="notice">서버 연결 화면에서만 사용할 수 있습니다. 간단 3요인을 이용하세요.</p>';return}
- const get=p=>fetch('/extra/barra/'+p,{credentials:'same-origin',cache:'no-store',signal:ctrl.signal}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+ const demo=!onlineDesk&&window.QD_DEMO?.extra?.['barra/model'];
+ if(!onlineDesk&&!demo){$('bxTop').innerHTML='<p class="notice">서버 연결 화면에서만 사용할 수 있습니다. 간단 3요인을 이용하세요.</p>';return}
+ const get=p=>demo?Promise.resolve(window.QD_DEMO.extra['barra/'+p]):fetch('/extra/barra/'+p,{credentials:'same-origin',cache:'no-store',signal:ctrl.signal}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
  (async()=>{
   try{
    const [m,s,bot]=await Promise.all([bx.model&&Date.now()-bx.model.at<3600000?bx.model:get('model'),bx.stress||get('stress').catch(()=>null),
-    bx.rows?null:fetch('/api/all',{credentials:'same-origin',cache:'no-store',signal:ctrl.signal}).then(r=>r.ok?r.json():null).catch(()=>null)]);
+    bx.rows?null:demo?Promise.resolve(window.QD_DEMO.bot):fetch('/api/all',{credentials:'same-origin',cache:'no-store',signal:ctrl.signal}).then(r=>r.ok?r.json():null).catch(()=>null)]);
    if(!alive())return;
    bx.model=m;if(s)bx.stress=s;
    if(!bx.rows){
@@ -70,7 +71,7 @@ function factorPage(){
    <section class="panel mt"><h2 class="mb">실제 위기 재현 <small>지금 포트폴리오에 과거 위기 때 움직임을 적용</small></h2><div id="bxStress"></div></section>
    <section class="panel mt"><h2 class="mb">요인 성과 <small>매일 횡단면 회귀로 추정한 요인 수익률</small></h2><div id="bxPerf"></div></section>
    <details class="panel mt"><summary><b>코인별 요인 노출표 (${m.coins.length}개)</b></summary><div id="bxExpo" class="mt"></div></details>
-   <section class="panel mt text"><h2>모형 설명</h2><p class="hint mt">${esc(m.source)} · 기준일 ${esc(new Date(m.asof).toISOString().slice(0,10))} UTC · 최근 90일 평균 설명력 R² ${fmt(m.r2*100,0)}% · ${when(m.at)} KST 계산(6시간마다 갱신).<br>
+   ${demo?'<p class="notice mt">데모: 모형은 '+when(m.at)+' KST에 계산한 스냅샷이고, 포트폴리오는 예시 금액입니다.</p>':''}<section class="panel mt text"><h2>모형 설명</h2><p class="hint mt">${esc(m.source)} · 기준일 ${esc(new Date(m.asof).toISOString().slice(0,10))} UTC · 최근 90일 평균 설명력 R² ${fmt(m.r2*100,0)}% · ${when(m.at)} KST 계산(6시간마다 갱신).<br>
    MSCI Barra와 같은 방식입니다: ① 매일 코인마다 요인 노출을 계산해 표준화 ② 다음 날 수익률을 노출로 회귀(거래대금 가중)해 요인 수익률 추정 ③ 요인 공분산(반감기 90일)과 코인 고유 위험(반감기 60일, 30% 축소)으로 위험 계산.
    차이: Barra는 원본 데이터·팩터 수십 개·장기 이력을 쓰지만, 이 모형은 무료 바이낸스 자료 약 1년, 요인 7개입니다. '규모'는 시가총액 대신 거래대금입니다. 정규분포 VaR는 급락이 잦은 코인에서 위험을 작게 볼 수 있으니 역사적 값과 위기 재현을 같이 보세요.</p></section>`;
   const rowsHtml=()=>bx.rows.map((r,i)=>`<div class="flex mb">${selectBox('bxS'+i,[...new Set([...coins,r.s])].map(s=>[s,s.replace('USDT','')+(coins.includes(s)?'':' (모형 밖)')]),r.s)}<input id="bxA${i}" type="number" step="any" value="${+r.amt.toFixed(2)}" aria-label="금액" style="max-width:140px"><button data-del="${i}" aria-label="삭제">✕</button></div>`).join('');

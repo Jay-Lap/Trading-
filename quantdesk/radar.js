@@ -4,7 +4,9 @@
 // Every block shows its source and fetch time. A failed source shows '—', never a made-up value.
 const radar={coin:'BTC',win:180,sort:0};
 const RADAR_COINS=['BTC','ETH','SOL','BNB','XRP','DOGE'];
+const QD_DEMO=window.QD_DEMO||null;
 async function extraData(path,signal){
+ if(!onlineDesk&&QD_DEMO?.extra?.[path])return QD_DEMO.extra[path];
  const r=await fetch('/extra/'+path,{cache:'no-store',credentials:'same-origin',signal});
  if(!r.ok)throw Error('HTTP '+r.status);
  return r.json()
@@ -33,7 +35,7 @@ function heatColor(r){
 function radarPage(epoch){
  const alive=()=>epoch===deskEpoch;
  let timers=[],ctrl=new AbortController();
- $('view').innerHTML=`<p class="hint mb">무료 공개 자료만 사용합니다. 각 칸 아래에 출처와 조회 시각을 표시하며, 받지 못한 값은 '—'로 둡니다. 이 화면의 어떤 값도 봇 주문에 쓰이지 않습니다.</p>
+ $('view').innerHTML=`${!onlineDesk&&QD_DEMO?'<p class="notice mb">데모: 옵션·심리·스캐너는 '+when(QD_DEMO.at)+' KST에 저장한 스냅샷입니다. 상관계수는 바이낸스에서 실시간으로 받습니다.</p>':''}<p class="hint mb">무료 공개 자료만 사용합니다. 각 칸 아래에 출처와 조회 시각을 표시하며, 받지 못한 값은 '—'로 둡니다. 이 화면의 어떤 값도 봇 주문에 쓰이지 않습니다.</p>
  <div id="rdSent" class="stats mb"></div>
  <div class="row2"><section class="panel"><div class="between mb"><h2>옵션 시장 · Deribit</h2>${segments('rdCoin',['BTC','ETH'],radar.coin==='BTC'?0:1)}</div><div id="rdOpt"><p class="hint">불러오는 중…</p></div></section>
  <section class="panel"><div class="between mb"><h2>상관계수 · BTC 베타</h2>${segments('rdWin',['30일','100일'],radar.win===180?0:1)}</div><div id="rdCorr"><p class="hint">불러오는 중…</p></div></section></div>
@@ -92,7 +94,7 @@ function radarPage(epoch){
  setSeg('rdCoin',i=>{radar.coin=['BTC','ETH'][i];document.querySelectorAll('#rdCoin button').forEach((b,j)=>b.classList.toggle('on',i===j));$('rdOpt').innerHTML='<p class="hint">불러오는 중…</p>';options()});
  setSeg('rdWin',i=>{radar.win=[180,600][i];document.querySelectorAll('#rdWin button').forEach((b,j)=>b.classList.toggle('on',i===j));correlation()});
  setSeg('rdSort',i=>{radar.sort=i;document.querySelectorAll('#rdSort button').forEach((b,j)=>b.classList.toggle('on',i===j));scanner()});
- if(!onlineDesk){for(const id of ['rdOpt','rdCorr','rdScan'])fail(id,'서버 연결 화면에서만 볼 수 있습니다.');$('rdSent').innerHTML='';return}
+ if(!onlineDesk&&!QD_DEMO){for(const id of ['rdOpt','rdCorr','rdScan'])fail(id,'서버 연결 화면에서만 볼 수 있습니다.');$('rdSent').innerHTML='';return}
  sentiment();options();scanner();correlation();
  const every=(fn,ms)=>timers.push(setInterval(()=>{if(alive()&&!document.hidden)fn()},ms));
  every(sentiment,300000);every(options,120000);every(scanner,300000);every(correlation,600000);
