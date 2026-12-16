@@ -147,6 +147,7 @@ function socialPage(epoch){
 }
 const connectedBot=!!document.querySelector('meta[name=qd-bot][content=connected]');
 let lastBotFile=null;
+let repDay='';
 const safeTime=t=>Number.isFinite(Date.parse(t))?when(Date.parse(t)):'—';
 function normalizeBot(raw){
  if(!raw||typeof raw!=='object'||!Object.hasOwn(raw,'status'))throw Error('기존 대시보드의 /api/all 형식 JSON을 선택하세요.');
@@ -160,58 +161,146 @@ function normalizeBot(raw){
  return {status,stale,positions:ok?pos:[],posOK:ok,riskOK,journal:records('journal'),sentiment:records('sentiment'),decisions:records('decisions'),reports:(Array.isArray(raw.reports)?raw.reports:[]).filter(day=>typeof day==='string'&&/^\d{4}-\d\d-\d\d$/.test(day)),
   startEquity:+raw.startEquity>0?+raw.startEquity:null,stopPct:+raw.stopDrawdownPct>0?+raw.stopDrawdownPct:35,riskModel:raw.riskModel&&typeof raw.riskModel==='object'?raw.riskModel:null}
 }
-// Trading- additions: start-equity return, tier, stop line, live performance and the bot's own risk model.
-function botExtras(d){
- const s=d.status||{},e=+s.equity,peak=+s.equityPeak,start=d.startEquity,num=v=>Number.isFinite(+v)&&v!==null&&v!==''?+v:null;
- const fromStart=start&&e>0?e/start-1:null,stopLine=peak>0?peak*(1-d.stopPct/100):null,room=stopLine&&e>0?e/stopLine-1:null;
- const pf=s.perf||{},bk=s.book||null,rm=d.riskModel;
- const tile=(k,v,sub,c='')=>stat(k,v,sub,c);
- let html=`<div class="stats mb">${tile('시작 대비',pct(fromStart),start?'시작 '+fmt(start)+' USDT':'시작금 미설정',paint(fromStart))}${tile('운용 단계',esc(s.tier||'—'),'거래당 위험 '+(num(s.riskPerTradePct)??'—')+'% · '+(num(s.leverage)??'—')+'배')}${tile('멈춤선까지',pct(room),'고점 −'+d.stopPct+'% = '+fmt(stopLine)+' USDT',room!=null&&room<.1?'neg':'')}${tile('거래 수',num(pf.trades)??'—','승률 '+(num(pf.winRatePct)??'—')+'%')}${tile('손익비 (PF)',pf.profitFactor==null?(pf.trades>0&&pf.avgLoss==null?'손실 없음':'—'):fmt(pf.profitFactor,2),'평균 이익 '+fmt(pf.avgWin,3)+' / 손실 '+fmt(pf.avgLoss,3))}</div>`;
- const rows=[['최대 낙폭',pf.maxDrawdownPct!=null?fmt(-pf.maxDrawdownPct,1)+'%':'—'],['가장 긴 회복 대기',pf.longestUnderwaterDays!=null?pf.longestUnderwaterDays+'일':'—'],['최악 연속 손실',pf.worstLosingStreak!=null?pf.worstLosingStreak+'번':'—'],
-  ['샤프 지수',pf.enoughDays&&pf.sharpe!=null?fmt(pf.sharpe,2):'기록 30일 후'],['소르티노 지수',pf.enoughDays&&pf.sortino!=null?fmt(pf.sortino,2):'기록 30일 후'],['기록 일수',pf.days!=null?pf.days+'일':'—']];
- const months=pf.enoughDays&&pf.monthly?Object.entries(pf.monthly).slice(-12):[];
- html+=`<div class="row2 mb"><section class="panel"><h2 class="mb">실계좌 성과 지표</h2>${rows.map(([k,v])=>metricRow(k,v)).join('')}${months.length?'<h3 class="mt">월별 수익률</h3>'+months.map(([k,v])=>metricRow(k,badgeVal(v/100,fmt(v,1)+'%'))).join(''):'<p class="hint mt">월별 수익률과 샤프·소르티노는 기록이 30일 쌓이면 표시합니다. 짧은 기록의 지표는 운의 영향이 큽니다.</p>'}</section>`;
- const contrib=bk?.contributionPct?Object.entries(bk.contributionPct):[];
- html+=`<section class="panel"><h2 class="mb">봇의 위험 분석</h2>${bk?metricRow('하루 1σ 변동',fmt(bk.dailyRiskUsdt,3)+' USDT ('+fmt(bk.dailyRiskPct,2)+'%)')+metricRow('나쁜 날 (20일에 1번)','−'+fmt(bk.bad95Usdt,3)+' USDT')+metricRow('BTC 환산 노출',fmt(bk.btcEquivalentUsdt,2)+' USDT')+contrib.map(([k,v])=>metricRow(esc(k)+' 위험 기여',v+'%')).join('')+(bk.warnings||[]).map(w=>`<p class="notice mt">${esc(w)}</p>`).join(''):'<p class="hint">보유 포지션이 없거나 아직 계산 전입니다.</p>'}
- ${rm?.corr?'<h3 class="mt">코인 상관계수 (봇 계산, '+esc(String(rm.days||'—'))+'일)</h3>'+Object.entries(rm.corr).map(([a,row])=>metricRow(esc(a),Object.entries(row).filter(([b])=>b!==a).map(([b,c])=>esc(b.replace('USDT',''))+' '+fmt(c,2)).join(' · '))).join(''):''}
- <p class="hint mt">과거 변동으로 추정한 값입니다. 급락 때는 상관이 커져 실제 손실이 더 클 수 있습니다.</p></section></div>`;
- return html
+// Trading- bot view (everything the old dashboard had, in QuantDesk style). Read-only.
+const BOT_DEC={ENTER:'진입',HOLD:'대기',KEEP:'유지',VETO:'거부',CLOSE:'청산'};
+const BOT_AN={trend:'추세',breakout:'돌파',momentum:'모멘텀',regime:'장기'},BOT_SG={bullish:'사자',bearish:'팔자',neutral:'중립'};
+const botNum=v=>v!==null&&v!==''&&Number.isFinite(+v)?+v:null;
+const botSign=(v,n=2)=>v==null||!Number.isFinite(v)?'—':(v>0?'+':v<0?'−':'')+fmt(Math.abs(v),n);
+const botWhy=x=>(/^위원회 확신/.test(x.reason||'')&&Array.isArray(x.votes)&&x.votes.length)?x.votes.map(v=>`${BOT_AN[v.a]||v.a} ${BOT_SG[v.s]||v.s}`).join(' · '):(x.reason||'');
+function botAlerts(d){
+ const s=d.status||{},peak=botNum(s.equityPeak),e=botNum(s.equity),out=[];
+ if(connectedBot&&d.stale)out.push('봇 기록이 늦게 들어오고 있습니다. 봇이 멈췄는지 확인하세요.');
+ if(peak&&e!=null&&e/peak-1<=-d.stopPct/100)out.push('⛔ 멈춤 기준(최고치 −'+d.stopPct+'%)에 도달했습니다. 봇을 멈추고 점검하세요.');
+ if(s.dailyHalted===true)out.push('오늘은 하루 손실 한도에 걸려 신규 진입을 쉬고 있습니다.');
+ return out.map(a=>`<p class="notice mb">${esc(a)}</p>`).join('')
+}
+function botKpis(d){
+ const s=d.status||{},e=botNum(s.equity),peak=botNum(s.equityPeak),start=d.startEquity;
+ const fromStart=start&&e!=null?e/start-1:null,dd=peak&&e!=null?e/peak-1:null,stopLine=peak?peak*(1-d.stopPct/100):null;
+ const gross=d.posOK?sum(d.positions.map(a=>a.notional)):null;
+ return `<div class="stats mb">${stat('계좌 평가금액',fmt(e)+' <em>USDT</em>',start?'시작 '+fmt(start)+' 대비 <b class="'+paint(fromStart)+'">'+pct(fromStart,1)+'</b>':'시작 금액 미설정')}${stat('최고치',fmt(peak),'최고치 대비 <b class="'+paint(dd)+'">'+pct(dd,1)+'</b>')}${stat('멈춤 기준',fmt(stopLine),'최고치 −'+d.stopPct+'% · 여유 '+fmt(stopLine!=null&&e!=null?e-stopLine:null)+' USDT',stopLine&&e&&e/stopLine-1<.1?'neg':'')}${stat('운용 단계',esc(s.tier||'—'),'1회 위험 '+(botNum(s.riskPerTradePct)??'—')+'% · 레버리지 '+(botNum(s.leverage)??'—')+'배')}${stat('운영',esc(String(s.mode||'—').toUpperCase())+' · '+esc(s.interval||'—'),'움직이는 금액 '+fmt(gross)+' USDT · '+(d.posOK?d.positions.length+'개':'미확인'),s.mode==='live'?'gold':'')}</div>`
+}
+function botPositions(d){
+ const ps=d.positions,head=`<div class="between mb"><h2>지금 포지션</h2>${button('botRisk','위험 분석으로 복사 →','primary')}</div>`;
+ if(!ps.length)return `<section class="panel">${head}<p class="hint">${d.posOK?'포지션 없음 · 조건이 맞을 때까지 기다리는 중':'포지션 정보를 확인할 수 없습니다.'}</p></section>`;
+ return `<section class="panel">${head}${ps.map(a=>{
+  const dir=a.side==='LONG'?1:-1,entry=botNum(a.entry),mark=botNum(a.mark),stop=botNum(a.stop),tp=botNum(a.takeProfit),qty=botNum(a.qty);
+  const stopPnl=stop!=null&&entry!=null&&qty!=null?(stop-entry)*qty*dir:null,tpPnl=tp!=null&&entry!=null&&qty!=null?(tp-entry)*qty*dir:null;
+  let bar='';
+  if(stop!=null&&tp!=null&&entry!=null&&mark!=null&&stop!==tp){
+   // left = stop, right = take-profit, whatever the direction
+   const at=x=>Math.max(0,Math.min(100,(x-stop)/(tp-stop)*100));
+   bar=`<div class="botBar"><span class="botBarFill" style="width:${at(mark).toFixed(1)}%"></span><i style="left:${at(entry).toFixed(1)}%" title="진입"></i><b style="left:${at(mark).toFixed(1)}%"></b></div>
+   <div class="between"><small class="neg">🛑 손절 ${price(stop)}</small><small>진입 ${price(entry)} · 지금 <b>${price(mark)}</b></small><small class="pos">🎯 익절 ${price(tp)}</small></div>`
+  }
+  return `<div class="botPos"><div class="flex mb"><b>${esc(a.symbol)}</b><span class="tag ${a.side==='LONG'?'pos':'neg'}">${a.side==='LONG'?'롱 · 오르면 수익':'숏 · 내리면 수익'}</span><small>${fmt(qty,4)}개 · 진입 ${safeTime(a.openedAt)} KST</small></div>
+  <div class="stats">${stat('지금 손익',badgeVal(botNum(a.pnl),botSign(botNum(a.pnl),3)),'USDT')}${stat('진입가 → 현재가',price(entry)+' → '+price(mark),'')}${stat('손절되면',`<span class="neg">${botSign(stopPnl)}</span>`,'USDT')}${stat('익절되면',`<span class="pos">${botSign(tpPnl)}</span>`,'USDT')}${stat('움직이는 금액',fmt(botNum(a.notional)),'USDT')}</div>${bar}</div>`}).join('')}
+ <p class="hint mt">손절·익절 주문은 거래소에 걸려 있습니다. 이 화면은 읽기만 합니다.</p></section>`
+}
+function botLine(points,{h=170,bands=[],color='#55E2BD'}={}){
+ if(points.length<2)return '<p class="hint">자료가 더 쌓이면 그래프가 보입니다.</p>';
+ const W=600,P=30,ys=points.map(p=>p.y).concat(bands),mn=Math.min(...ys),mx=Math.max(...ys),r=mx-mn||1;
+ const X=i=>P+i*(W-P*2)/(points.length-1),Y=v=>h-P-(v-mn)/r*(h-P*2);
+ const path=points.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(p.y).toFixed(1)).join(' ');
+ const g=bands.map(b=>`<line x1="${P}" x2="${W-P}" y1="${Y(b).toFixed(1)}" y2="${Y(b).toFixed(1)}" stroke="#4a5868" stroke-dasharray="4 4"/><text x="${W-P+3}" y="${(Y(b)+4).toFixed(1)}" font-size="10" fill="#99a9bc">${b}</text>`).join('');
+ const last=points.at(-1);
+ return `<svg viewBox="0 0 ${W} ${h}" role="img" style="width:100%;height:auto">${g}<path d="${path}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${X(points.length-1).toFixed(1)}" cy="${Y(last.y).toFixed(1)}" r="4" fill="${color}"/>
+ <text x="${P}" y="${h-8}" font-size="10" fill="#99a9bc">${esc(points[0].l)}</text><text x="${W-P}" y="${h-8}" font-size="10" fill="#99a9bc" text-anchor="end">${esc(last.l)}</text><text x="${P}" y="12" font-size="10" fill="#99a9bc">최고 ${fmt(mx)}</text></svg>`
+}
+function botEquity(d){
+ const closes=d.journal.filter(t=>t.event==='CLOSE'&&Number.isFinite(t.pnl)).slice().reverse();
+ const e=botNum(d.status?.equity),base=d.startEquity??(e!=null?e-sum(closes.map(t=>t.pnl)):0);
+ let eq=base;const pts=[{y:base,l:'시작'}];
+ for(const t of closes){eq+=t.pnl;pts.push({y:eq,l:safeTime(t.time).slice(5)})}
+ if(e!=null)pts.push({y:e,l:'지금'});
+ return botLine(pts)+'<p class="hint">시작 → 청산마다 → 지금(미실현 손익 포함) 순서입니다.</p>'
+}
+function botConviction(d){
+ const ds=d.decisions.filter(x=>Number.isFinite(x.conviction)).slice(0,60).reverse();
+ return botLine(ds.map(x=>({y:x.conviction,l:safeTime(x.time).slice(5)})),{bands:[0.5,0,-0.5],color:'#7AAAFF'})+'<p class="hint">+0.5 위는 사자, −0.5 아래는 팔자 신호입니다(점선). 추세 강도(ADX) 20 이상, 손절폭 6% 이하일 때만 진입합니다.</p>'
+}
+function botDecisions(d){
+ const rows=d.decisions.slice(0,15).map(x=>tr([safeTime(x.time).slice(5),esc((x.symbol||'').replace('USDT','')),price(botNum(x.price)),Number.isFinite(x.conviction)?badgeVal(x.conviction,botSign(x.conviction)):'—',Number.isFinite(x.adx)?fmt(x.adx,0):'—',`<span class="tag">${esc(BOT_DEC[x.decision]||x.decision)}${x.want?' '+(x.want==='LONG'?'롱':'숏'):''}</span>`,`<small>${esc(botWhy(x))}</small>`])).join('');
+ return table(['시각 KST','코인','가격','확신','ADX','결정','이유'],rows||'<tr><td colspan="7">아직 판단 기록 없음</td></tr>')
+}
+function botSentiment(d){
+ const s=d.sentiment[0];
+ if(!s)return '<p class="hint">아직 기록이 없습니다. 4시간마다 쌓입니다.</p>';
+ const f=botNum(s.fundingRatePct),oi=botNum(s.openInterestUsdt),doi=botNum(s.oiChangePct),crowd=botNum(s.crowdLongPct),top=botNum(s.topTraderLongPct),tk=botNum(s.takerBuySellRatio);
+ return `<small>${esc(s.symbol)} · ${safeTime(s.time)} KST</small>
+ ${metricRow('펀딩비',f!=null?botSign(f,4)+'% · '+(f>0?'롱이 숏에게 돈을 냄 (롱 쏠림)':'숏이 롱에게 돈을 냄 (숏 쏠림)'):'—')}
+ ${metricRow('미결제약정',oi!=null?fmt(oi/1e6,0)+'M$ · 4시간 '+(doi!=null?botSign(doi,1)+'%':'—'):'—')}
+ ${metricRow('개인 롱 비율',crowd!=null?fmt(crowd,1)+'%'+(crowd>=70?' · 한쪽으로 쏠림':''):'—')}
+ ${metricRow('큰손 롱 비율',top!=null?fmt(top,1)+'%':'—')}
+ ${metricRow('시장가 매수/매도',tk!=null?fmt(tk,2)+(tk>1?' · 급하게 사는 쪽이 많음':' · 급하게 파는 쪽이 많음'):'—')}
+ <p class="hint mt">기록 ${d.sentiment.length}개 · 매매에는 쓰지 않고 쌓는 중입니다. 더 넓은 시장 자료는 퀀트 랩 → 파생 레이더에서 볼 수 있습니다.</p>`
+}
+function botRisk(d){
+ const m=d.riskModel,b=d.status?.book;
+ if(!m||!m.coins)return '<p class="hint">다음 4시간 봉이 닫히면 계산됩니다.</p>';
+ const syms=Object.keys(m.coins),short=x=>esc(x.replace('USDT',''));
+ let h=table(['코인','하루 변동성','BTC 베타'],syms.map(x=>tr([short(x),fmt(botNum(m.coins[x].dailyVolPct),1)+'%',fmt(botNum(m.coins[x].betaToBench),2)])).join(''));
+ if(m.corr)h+=`<h3 class="mt mb">상관관계</h3>`+table(['',...syms.map(short)],syms.map(a=>tr([short(a),...syms.map(c=>fmt(botNum(m.corr[a]?.[c]),2))])).join(''));
+ if(b){h+=`<div class="mt">${metricRow('보통 하루 흔들림','±'+fmt(botNum(b.dailyRiskUsdt))+' USDT (±'+fmt(botNum(b.dailyRiskPct),1)+'%)')}${metricRow('20일에 한 번 나쁜 날','<span class="neg">−'+fmt(botNum(b.bad95Usdt))+' USDT</span>')}${metricRow('BTC로 치면',botSign(botNum(b.btcEquivalentUsdt),1)+' USDT')}${Object.entries(b.contributionPct||{}).map(([k,v])=>metricRow(esc(k.replace('USDT',''))+' 위험 기여',fmt(botNum(v),0)+'%')).join('')}</div>`+(b.warnings||[]).map(w=>`<p class="notice mt">⚠️ ${esc(w)}</p>`).join('')}
+ return h+`<p class="hint mt">최근 ${esc(String(m.days??'—'))}일 기준 · ${safeTime(m.time)} KST 계산. 1에 가까울수록 같이 움직입니다. 분석용이며 매매에는 쓰지 않습니다.</p>`
+}
+function botPerf(d){
+ const p=d.status?.perf;
+ if(!p)return '<p class="hint">다음 4시간 봉에 계산됩니다.</p>';
+ const v=(x,suf='')=>x==null?'—':x+suf;
+ const pf=p.profitFactor==null?(p.trades>0&&p.avgLoss==null?'손실 없음':'—'):fmt(p.profitFactor,2);
+ let h=`<div class="stats">${stat('거래 수',v(p.trades),'승률 '+v(p.winRatePct,'%'))}${stat('손익비 (PF)',pf,'평균 이익 '+fmt(p.avgWin,3)+' / 손실 '+fmt(p.avgLoss,3))}${stat('거래당 평균',badgeVal(p.expectancy,botSign(p.expectancy,3)),'USDT')}${stat('최대 낙폭',p.maxDrawdownPct!=null?fmt(p.maxDrawdownPct,1)+'%':'—','최장 연속 손실 '+v(p.worstLosingStreak,'회'))}${stat('샤프 / 소르티노',p.enoughDays?fmt(p.sharpe,2)+' / '+fmt(p.sortino,2):'—',p.enoughDays?'1 이상 양호, 2 이상 우수':'기록 30일 후 (지금 '+v(p.days,'일')+')')}</div>`;
+ const months=p.enoughDays&&p.monthly?Object.entries(p.monthly).slice(-12):[];
+ if(months.length)h+=`<div class="mt">${table(['월',...months.map(([k])=>esc(k.slice(2)))],tr(['수익',...months.map(([,x])=>badgeVal(x,botSign(x,1)+'%'))]))}</div>`;
+ return h+'<p class="hint mt">짧은 기록의 지표는 운의 영향이 큽니다.</p>'
+}
+function botTrades(d){
+ const t=d.journal.slice(0,40);
+ return table(['시각 KST','구분','코인','방향','수량','가격','손익','수수료','이유'],t.map(x=>tr([safeTime(x.time).slice(5),x.event==='OPEN'?'진입':x.event==='CLOSE'?'청산':esc(x.event),esc((x.symbol||'').replace('USDT','')),x.event==='OPEN'?(x.side==='SELL'?'숏':'롱'):(x.side==='BUY'?'숏 정리':'롱 정리'),fmt(botNum(x.qty),4),price(botNum(x.price)),Number.isFinite(x.pnl)?badgeVal(x.pnl,botSign(x.pnl,3)):'—',fmt(botNum(x.fee),4),`<small>${esc((x.event==='OPEN'?(x.reason||'').replace(/\s*추세\(.*$/,''):(x.reason||'')).slice(0,60))}</small>`])).join('')||'<tr><td colspan="9">아직 거래 없음</td></tr>')
 }
 function botPage(){
  let epoch=++deskEpoch,interval,ctrl,pending=false;
+ const repCache=new Map();
  const valid=()=>epoch===deskEpoch;
- $('toolbar').innerHTML=intro('내 봇','READ ONLY',connectedBot?'<a href="/classic" class="blue">기존 화면 ↗</a>'+button('botLoad','↻ 갱신'):'<label>기록 JSON <input id="botFile" type="file" accept=".json,application/json"></label>');
+ $('toolbar').innerHTML=intro('내 봇','READ ONLY',connectedBot?button('botLoad','↻ 갱신'):'<label>기록 JSON <input id="botFile" type="file" accept=".json,application/json"></label>');
  $('view').innerHTML='<div id="botMessage" class="hint mb"></div><div id="botSummary"></div>';
  function statusTop(label,ok=false){$('status').className='status '+(ok?'ok':'off');$('status').innerHTML='<i></i>'+esc(label)}
  function show(d){
   const {status:s,positions:p}=d;
   const isFile=!connectedBot,lag=isFile||d.stale;
-  statusTop(isFile?'파일 분석':lag?'기록 지연':'봇 기록 연결',!lag);
-  const peak=Number.isFinite(s.equityPeak)&&s.equityPeak>0&&Number.isFinite(s.equity)?s.equity/s.equityPeak-1:null;
-  const gross=d.posOK?sum(p.map(a=>a.notional)):null;
-  const empty=(n,label)=>`<tr><td colspan="${n}">${label}</td></tr>`;
-  $('botMessage').textContent=(isFile?'사용자 제공 파일 · 실시간 연결 없음':d.stale?'기록 지연 또는 상태 없음 · 조회 시각을 확인하세요.':'자동 갱신 30초')+' · 봇 기록 '+safeTime(s.time)+' KST · 주문 전송 없음';
-  const bySymbol=new Map();for(let r of d.sentiment)if(!bySymbol.has(r.symbol))bySymbol.set(r.symbol,r);
-  $('botSummary').innerHTML=`<div class="stats mb">${stat('운영 모드',esc(s.mode?.toString().toUpperCase()||'—'),esc(s.interval||'주기 없음'),s.mode==='live'?'gold':'')}${stat('순자산 USDT',fmt(s.equity),'최고 '+fmt(s.equityPeak))}${stat('고점 대비',pct(peak),'봇 기록 기준',paint(peak))}${stat('총 명목 USDT',fmt(gross),d.posOK?p.length+'개 포지션':'미확인')}${stat('일일 손실 제한',s.dailyHalted===true?'중단':s.dailyHalted===false?'미발동':'—','운영 봇 판정',s.dailyHalted?'neg':'')}</div>
-  ${botExtras(d)}
-  <section class="panel"><div class="between mb"><h2>보유 포지션</h2>${button('botRisk','위험 분석으로 복사 →','primary')}</div>
-  ${table(['종목','방향','수량','진입가','표시가','미실현 손익','손절가','목표가'],p.map(a=>tr([a.symbol,a.side,fmt(a.qty,5),price(a.entry),price(a.mark),badgeVal(a.pnl,fmt(a.pnl)),price(a.stop),price(a.takeProfit)])).join('')||empty(8,d.posOK?'보유 기록 없음':'포지션 미확인'))}
-  <p class="hint mt">가상 위험 계산에 순자산과 부호 있는 명목금액을 복사합니다. ${d.riskOK?'위험 계산은 로컬 과거 자료의 기준일을 사용합니다.':'유효한 포지션, 양수 순자산 및 전 종목의 4시간 이력이 필요합니다.'} ${!isFile&&d.stale?'기록이 지연되어 복사를 막았습니다.':''}</p></section>
-  <section class="panel mt"><h2 class="mb">봇이 관측한 파생 지표</h2>${table(['종목','관측 KST','펀딩 %','OI 수량','OI 금액 변화 %','롱 계정 %','상위 롱 %','테이커 매수/매도'],[...bySymbol.values()].map(a=>tr([a.symbol,safeTime(a.time),fmt(a.fundingRatePct,5),compact(a.openInterest),fmt(a.oiChangePct),fmt(a.crowdLongPct,1),fmt(a.topTraderLongPct,1),fmt(a.takerBuySellRatio)])).join('')||empty(8,'관측 기록 없음'))}
-  <p class="hint mt">봇의 OI 변화는 금액 기준입니다. 최근 표시 펀딩과 백테스트의 8시간 환산 확정률이 다릅니다. 공식 진입 필터 재현에는 확정 자료와 시점별 목표 방향 CSV가 필요합니다.</p></section>
-  <div class="row2 mt"><section class="panel"><h2 class="mb">최근 판단</h2>${table(['종목','시각 KST','판정','희망 방향','확신','ADX','사유'],d.decisions.slice(0,12).map(r=>tr([r.symbol,safeTime(r.time).slice(5),esc(r.decision),esc(r.want||'—'),Number.isFinite(r.conviction)?badgeVal(r.conviction,fmt(r.conviction,2)):'—',Number.isFinite(r.adx)?fmt(r.adx,1):'—',esc(r.reason||'—')])).join('')||empty(7,'판단 없음'))}<p class="hint mt">진입 조건: |확신| ≥ 0.5 그리고 ADX ≥ 20 (봇 설정 기준, 이 화면은 읽기만 합니다)</p></section>
-  <section class="panel"><h2 class="mb">최근 체결</h2>${table(['종목','시각 KST','구분','체결가','기록 손익','수수료'],d.journal.slice(0,12).map(r=>tr([r.symbol,safeTime(r.time).slice(5),esc(r.event),price(r.price),fmt(r.pnl),fmt(r.fee,4)])).join('')||empty(6,'체결 없음'))}</section></div>
-  <section class="panel mt"><div class="between"><h2>가상 필터 검토</h2>${button('toShadow','전략 검증으로 이동 →')}</div>
-  <p class="hint mt">최근 판단은 체결이나 목표 포지션과 다릅니다. A~E 비교를 위해 데이터 관리에서 별도의 time_utc,side 파일을 먼저 불러오세요. 비교 결과와 X 게시물은 거래 봇으로 전송하지 않습니다.</p>
-  ${connectedBot&&d.reports.length?`<div class="flex mt">${d.reports.slice(0,5).map(v=>`<a class="blue" target="_blank" rel="noopener noreferrer" href="/api/report?day=${v}">${v} 보고서 ↗</a>`).join('')}</div>`:''}</section>`;
-  $('botRisk').disabled=!d.riskOK||(!isFile&&d.stale);
-  $('botRisk').onclick=()=>{
-   if(!d.riskOK||(!isFile&&d.stale))return;
-   const exposure=new Map(syms().map(k=>[k,0]));
-   for(let a of p){const k=a.symbol.slice(0,-4);exposure.set(k,exposure.get(k)+(a.side==='SHORT'?-a.notional:a.notional))}
-   positions=exposure;riskCapital=s.equity;asOf=day(Math.min(...['BTC',...p.map(v=>v.symbol.slice(0,-4))].map(k=>book.get(k).at(-1).t)));go(2);notice('가상 포지션을 복사했습니다. 추정 기준일 '+asOf+' UTC')
-  };
+  const age=Number.isFinite(Date.parse(s.time))?Math.round((Date.now()-Date.parse(s.time))/60000):null;
+  statusTop(isFile?'파일 분석':lag?'봇 응답 없음'+(age!=null?' '+age+'분':''):'봇 정상 작동',!lag);
+  $('botMessage').textContent=(isFile?'사용자 제공 파일 · 실시간 연결 없음':d.stale?'⚠️ 봇 기록이 늦습니다 · 마지막 기록 '+safeTime(s.time)+' KST':'자동 갱신 30초 · 봇 기록 '+safeTime(s.time)+' KST')+' · 읽기 전용 (주문 기능 없음)';
+  $('botSummary').innerHTML=botAlerts(d)+botKpis(d)+botPositions(d)+
+   `<div class="row2 mt"><section class="panel"><h2 class="mb">잔고 흐름 <small>청산된 거래 기준</small></h2>${botEquity(d)}</section>
+   <section class="panel"><h2 class="mb">위원회 판단 흐름 <small>확신 점수</small></h2>${botConviction(d)}</section></div>
+   <section class="panel mt"><h2 class="mb">최근 판단</h2>${botDecisions(d)}</section>
+   <div class="row2 mt"><section class="panel"><h2 class="mb">시장 심리 <small>봇이 4시간마다 기록</small></h2>${botSentiment(d)}</section>
+   <section class="panel"><h2 class="mb">위험 분석 <small>Barra 방식</small></h2>${botRisk(d)}</section></div>
+   <section class="panel mt"><h2 class="mb">성과 지표</h2>${botPerf(d)}</section>
+   <section class="panel mt"><h2 class="mb">거래 기록</h2>${botTrades(d)}</section>
+   <section class="panel mt"><div class="between mb"><h2>일일 보고서</h2>${d.reports.length?selectBox('repSel',[['','날짜 선택'],...d.reports.map(v=>[v,v])],repDay):''}</div><pre id="repText" class="report">${d.reports.length?'날짜를 고르면 보고서가 여기에 나옵니다. (매일 09시 KST)':'아직 보고서가 없습니다.'}</pre></section>
+   <section class="panel mt"><div class="between"><h2>가상 필터 검토</h2>${button('toShadow','전략 검증으로 이동 →')}</div>
+   <p class="hint mt">최근 판단은 체결이나 목표 포지션과 다릅니다. A~E 비교를 위해 데이터 관리에서 별도의 time_utc,side 파일을 먼저 불러오세요. 비교 결과와 X 게시물은 거래 봇으로 전송하지 않습니다.</p></section>`;
+  if($('botRisk')){
+   $('botRisk').disabled=!d.riskOK||(!isFile&&d.stale);
+   $('botRisk').onclick=()=>{
+    if(!d.riskOK||(!isFile&&d.stale))return;
+    const exposure=new Map(syms().map(k=>[k,0]));
+    for(let a of p){const k=a.symbol.slice(0,-4);exposure.set(k,exposure.get(k)+(a.side==='SHORT'?-a.notional:a.notional))}
+    positions=exposure;riskCapital=s.equity;asOf=day(Math.min(...['BTC',...p.map(v=>v.symbol.slice(0,-4))].map(k=>book.get(k).at(-1).t)));go(2);notice('가상 포지션을 복사했습니다. 추정 기준일 '+asOf+' UTC')
+   };
+  }
+  if($('repSel')){$('repSel').onchange=e=>{repDay=e.target.value;loadReport()};if(repDay)loadReport()}
   $('toShadow').onclick=()=>go(1)
+ }
+ async function loadReport(){
+  const el=$('repText');if(!el||!repDay)return;
+  if(!connectedBot){el.textContent='파일 분석 모드에서는 보고서를 열 수 없습니다.';return}
+  if(repCache.has(repDay)){el.textContent=repCache.get(repDay);return}
+  el.textContent='불러오는 중…';
+  try{const r=await fetch('/api/report?day='+encodeURIComponent(repDay),{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error();const t=await r.text();repCache.set(repDay,t);if($('repText'))$('repText').textContent=t}
+  catch{if($('repText'))$('repText').textContent='보고서를 불러오지 못했습니다.'}
  }
  async function pull(){
   if(pending||document.hidden||!valid())return;

@@ -205,3 +205,9 @@ nav button{font-size:13px;gap:5px}
 
 .priceStrip .leadPrice strong{color:#55E2BD}.priceStrip .leadPrice{border-right:1px solid #25303E;padding-right:12px}
 @media (max-width:860px){.priceStrip .leadPrice{border-right:0;padding-right:0;border-bottom:1px solid #25303E;padding-bottom:10px;grid-column:1/-1}}
+.botPos+.botPos{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.botBar{position:relative;height:10px;margin:16px 0 8px;background:linear-gradient(90deg,rgba(255,120,134,.25),rgba(85,226,189,.25));border-radius:5px}
+.botBarFill{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:rgba(122,170,255,.18)}
+.botBar i{position:absolute;top:-4px;width:2px;height:18px;background:#99a9bc;transform:translateX(-1px)}
+.botBar b{position:absolute;top:-3px;width:16px;height:16px;border-radius:50%;background:var(--blue);border:2px solid var(--bg);transform:translateX(-8px)}
+pre.report{white-space:pre-wrap;word-break:break-word;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--fg);background:#0c131b;border:1px solid var(--line);border-radius:8px;padding:14px;max-height:520px;overflow:auto;margin:0}
