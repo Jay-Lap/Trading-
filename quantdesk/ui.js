@@ -281,7 +281,7 @@ function manage(){
  }catch(e){notice(e.message)}}
 }
 $('help').onclick=()=>{
- $('guide').innerHTML=`<div class="gHdr"><div class="between gTop"><h2>📘 사용 설명서</h2>${button('dismiss','닫기 ✕')}</div>${guideJump()}</div><div class="text gBody">${beginnerGuide()}<details class="gTech"><summary>자세한 기술 설명 (화면별 계산 방법)</summary>
+ $('guide').innerHTML=`<div class="gHdr"><div class="between gTop"><h2>사용 설명서</h2>${button('dismiss','닫기')}</div>${guideJump()}</div><div class="text gBody">${beginnerGuide()}<details class="gTech"><summary>자세한 기술 설명 (화면별 계산 방법)</summary>
  <h3>주식 · X 인물 · 내 봇</h3><p>주식은 정규장 차트와 시간외 최근가의 출처와 시각을 따로 봅니다. 시장 분석에서 현물·무기한·만기 선물·옵션을 선택합니다. 주식과 옵션에는 지연과 결측이 있을 수 있습니다. 뉴스·매크로의 X 인물에서는 관련 보도와 직접 게시물을 구분합니다. 직접 스트림은 별도 X API 권한이 필요합니다. 내 봇은 기존 인증 대시보드에서만 자동 연결되며 이 검토판에서는 가린 기록을 선택해 볼 수 있습니다.</p><h3>뉴스·매크로</h3><p>뉴스 헤드라인을 누르면 원문이 열립니다. 경제 일정은 한국 시각으로 표시되며 FOMC 발표 시각은 추정입니다. 자산별 기준일과 출처를 확인하세요. PC 실행기 및 개인 링크에서 갱신되고, 단독 HTML에는 저장된 자료가 표시됩니다.</p>
  <h3>퀀트 랩</h3><p>국면과 보고서는 확정 4시간봉으로 계산합니다. 청산은 해당 화면을 연 동안 수신한 표본입니다. 최적화는 모의 배분만 바꾸며 성과 추적에 순자산 CSV를 넣으면 브라우저에서 분석합니다. 실제 주문은 없습니다.</p>
  <h3>마켓 보드 · 선물 검색</h3><p>실시간 탐색은 60초 간격으로 바이낸스 공개 통계를 조회합니다. 별표로 관심 종목을 고르고 종목명을 누르면 실시간 차트로 이동합니다. 기간 비교는 내장 종가로 최대 5개 종목의 상대 성과를 표시합니다. 실시간 자료와 기준일이 다릅니다.</p>

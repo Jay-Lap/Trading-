@@ -267,3 +267,5 @@ dialog{width:min(94%,860px)}
  .gGrid{grid-template-columns:1fr}
  .gCmds{grid-template-columns:1fr 1fr}
 }
+.gWarn b,.gRule b{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:1px}
+.gWarn b{background:#3a3016;color:#f1d28a}.gRule b{background:#173a33;color:#8fe6cc}

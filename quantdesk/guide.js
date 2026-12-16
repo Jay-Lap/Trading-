@@ -7,7 +7,7 @@ function beginnerGuide(){
   ['봇 상태','오른쪽 위 표시','<b>봇 정상 작동</b>인지 확인','"봇 응답 없음"이 20분 넘게 계속되면 Claude에게 알려 주세요'],
   ['경고 상자','내 봇 → 맨 위','빨간 경고 상자가 있는지 확인','"멈춤 기준 도달"이 보이면 봇을 멈추고 점검'],
   ['멈춤선 여유','내 봇 → 멈춤 기준','<b>여유</b> 금액 확인','여유가 계좌의 10% 아래면 숫자가 빨갛게 바뀜'],
-  ['포지션 막대','내 봇 → 지금 포지션','막대 위 <b>지금 가격</b> 점의 위치','왼쪽 끝(🛑 손절)에 가까우면 손실 가능성이 큼. 봇이 알아서 처리하니 손대지 않아도 됨'],
+  ['포지션 막대','내 봇 → 지금 포지션','막대 위 <b>지금 가격</b> 점의 위치','왼쪽 끝(손절)에 가까우면 손실 가능성이 큼. 봇이 알아서 처리하니 손대지 않아도 됨'],
   ['공포·탐욕','퀀트 랩 → 파생 레이더','공포·탐욕 지수','20 이하나 80 이상이면 급등락이 잦은 시기']];
  const menus=[
   ['내 봇','매일','hot','봇 잔고·포지션·판단·거래·보고서'],
@@ -44,13 +44,13 @@ function beginnerGuide(){
   ['이번 주 봇 성과 정리해 줘','거래·승률·손익·판단 흐름을 표로 정리'],
   ['엔비디아 시세 확인해 줘','여러 출처의 가격을 맞춰 보고 차이를 설명']];
  return `
- <p class="gSafe">🔒 이 화면은 <b>보기 전용</b>입니다. 어떤 버튼을 눌러도 주문이 나가지 않고 봇 설정도 바뀌지 않습니다.</p>
+ <p class="gSafe">이 화면은 <b>보기 전용</b>입니다. 어떤 버튼을 눌러도 주문이 나가지 않고 봇 설정도 바뀌지 않습니다.</p>
 
- ${sec('check','1','매일 30초 점검','이 5가지만 봐도 충분합니다.',`<ol class="gSteps">${steps.map(([t,w,s,c])=>`<li><div class="gHead"><b>${t}</b><span class="gWhere">${w}</span></div><p>${s}</p><p class="gWarn">⚠️ ${c}</p></li>`).join('')}</ol>`)}
+ ${sec('check','1','매일 30초 점검','이 5가지만 봐도 충분합니다.',`<ol class="gSteps">${steps.map(([t,w,s,c])=>`<li><div class="gHead"><b>${t}</b><span class="gWhere">${w}</span></div><p>${s}</p><p class="gWarn"><b>주의</b> ${c}</p></li>`).join('')}</ol>`)}
 
  ${sec('menu','2','메뉴별로 언제 보나','',`<div class="gGrid">${menus.map(([m,f,k,d])=>`<div class="gCard"><div class="gHead"><b>${m}</b><span class="gTag ${k}">${f}</span></div><p>${d}</p></div>`).join('')}</div>`)}
 
- ${sec('nums','3','숫자 읽는 법','눌러서 펼치면 기준이 나옵니다.',`<div class="gGrid">${nums.map(([g,n,m,c])=>`<details class="gCard gNumc"><summary><span class="gGrp">${g}</span><b>${n}</b></summary><p>${m}</p><p class="gRule">📏 ${c}</p></details>`).join('')}</div>`)}
+ ${sec('nums','3','숫자 읽는 법','눌러서 펼치면 기준이 나옵니다.',`<div class="gGrid">${nums.map(([g,n,m,c])=>`<details class="gCard gNumc"><summary><span class="gGrp">${g}</span><b>${n}</b></summary><p>${m}</p><p class="gRule"><b>기준</b> ${c}</p></details>`).join('')}</div>`)}
 
  ${sec('cmd','4','명령어','맨 위 입력칸에 치면 바로 이동합니다. PC에서는 / 키로 입력칸이 열립니다.',`<div class="gCmds">${cmds.map(([c,d])=>`<div><code>${c}</code><span>${d}</span></div>`).join('')}</div>`)}
 
