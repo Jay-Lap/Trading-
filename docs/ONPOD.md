@@ -116,4 +116,9 @@ onpod app env set binance-team-bot MODE=testnet BINANCE_API_KEY=데모키 BINANC
   봇은 5분마다 `status.json` 을 버킷에 올림. 비밀번호가 없으면 잠김(503). 비밀번호 넣기(본인이 직접):
   `onpod app env set team-bot-dashboard DASHBOARD_PASSWORD=8자이상비밀번호`
   30분 안 보면 잠들고(비용 0), 접속하면 몇 초 뒤 깨어남.
+- QuantDesk(트레이딩 데스크): 대시보드 앱 이미지 `trading-dashboard:qdN` (`Dockerfile.quantdesk`, 실행 `python3 quantdesk/run-dashboard.py`).
+  - 빌드/배포: `onpod build . -f Dockerfile.quantdesk -t trading-dashboard:qdN` → `onpod app update team-bot-dashboard --image onpod://trading-dashboard:qdN --command "python3 quantdesk/run-dashboard.py"`
+  - 주소: `QD_PATH`(기본 /quant). `QD_HOME=1` 이면 첫 화면(/)도 QuantDesk, 옛 화면은 `/classic`. 주소를 바꿀 때 `QD_OLD_PATH=/옛주소` 를 주면 새 주소로 넘겨 줌.
+  - 되돌리기: `onpod app rollback team-bot-dashboard` (직전 이미지 `onpod://trading:latest`, 명령 `node src/dashboard.js`). 코드 기준점: git 태그 `dashboard-before-quantdesk`.
+  - 무료 자료: alternative.me, DefiLlama, Coinbase, Deribit, Binance 공개 API (키 없음). 주식: Naver/Nasdaq/Yahoo (지연·세션 표시).
 - 연구 도구: `npm run quant -- perf|lookahead|montecarlo|stability|volsize [SYMBOL]` (실계좌와 무관).
