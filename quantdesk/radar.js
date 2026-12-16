@@ -4,7 +4,7 @@
 // Every block shows its source and fetch time. A failed source shows '—', never a made-up value.
 const radar={coin:'BTC',win:180,sort:0};
 const RADAR_COINS=['BTC','ETH','SOL','BNB','XRP','DOGE'];
-const QD_DEMO=window.QD_DEMO||null;
+const QD_DEMO=(typeof window!=='undefined'&&window.QD_DEMO)||null;
 async function extraData(path,signal){
  if(!onlineDesk&&QD_DEMO?.extra?.[path])return QD_DEMO.extra[path];
  const r=await fetch('/extra/'+path,{cache:'no-store',credentials:'same-origin',signal});
