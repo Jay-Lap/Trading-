@@ -65,7 +65,10 @@ function productDesk(){
   }
   if(verified)rest=rest.filter(p=>p.label!=='Nasdaq 마감 표시');
   if(rest.length>1&&rest[0].price===rest[1].price&&rest[1].label.startsWith('NXT'))rest.shift();
-  $('stockQuotes').innerHTML=`<div class="priceStrip">${tile(regular,'정규장 기준가')}${rest.map(p=>tile(p,p.label)).join('')||tile(null,extraData?'기타 세션 미제공':'세션 조회 중')}</div>`+
+  // Show the freshest price first (pre-market / after-hours / NXT), like brokerage apps do, with its change vs the regular close.
+  const fresh=rest.filter(p=>p&&p.price>0&&!p.dateOnly&&!/마감/.test(p.label||'')&&(!regular||p.stamp>regular.stamp+60000)&&Date.now()-p.stamp<6*3600000).sort((a,b)=>b.stamp-a.stamp)[0];
+  const lead=fresh?`<div class="leadPrice"><small>지금 · ${esc(fresh.label)}</small><strong>${fmtP(fresh.price)} <em>${unit}</em></strong>${regular?`<small class="${paint(fresh.price/regular.price-1)}">정규장 종가 대비 ${pct(fresh.price/regular.price-1)} (${fresh.price>=regular.price?'+':'−'}${fmtP(Math.abs(fresh.price-regular.price))})</small>`:''}<small>${esc(fresh.source||'')} · ${stamp(fresh)}</small></div>`:'';
+  $('stockQuotes').innerHTML=`<div class="priceStrip">${lead}${tile(regular,fresh?'정규장 종가':'정규장 기준가')}${rest.filter(p=>p!==fresh).map(p=>tile(p,p.label)).join('')||(fresh?'':tile(null,extraData?'기타 세션 미제공':'세션 조회 중'))}</div>`+
    closeNote+(sale&&regular&&sale.price!==regular.price?'<p class="hint">Nasdaq의 장중 체결가와 차트 공급처의 기준가가 다릅니다. 시각과 가격 기준을 확인하세요.</p>':'')+
    (extraData?.failed?'<p class="hint">추가 세션 시세를 받지 못했습니다.</p>':'')
  }
