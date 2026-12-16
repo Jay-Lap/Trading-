@@ -66,7 +66,7 @@ function socialPage(epoch){
  <div id="peopleList"></div>
  <form id="personAdd" class="flex mt"><input id="userHandle" placeholder="@계정명" aria-label="추가할 계정" maxlength="16" required><button type="submit">추가</button></form>
  <p class="hint mt">추가한 이름은 이 브라우저에 저장됩니다. 직접 스트림 대상은 서버에서 별도 등록합니다.</p></section>
- <div><section class="panel"><div id="xProfile"></div><div id="xState" class="hint mt"></div><div id="xEmbed"></div></section>
+ <div><section class="panel mb" id="truthBox"></section><section class="panel"><div id="xProfile"></div><div id="xState" class="hint mt"></div><div id="xEmbed"></div></section>
  <section class="panel mt"><div class="between mb">${segments('xTabs',['전체','X 원문','관련 보도·발표'],x.sub)}<input id="postFilter" aria-label="본문 검색" placeholder="키워드 검색" value="${esc(x.keyword)}"></div><div id="postRows"></div></section></div></div>`;
  function list(){
   let q=x.query.trim().replace(/^@/,'').toLowerCase();
@@ -142,8 +142,23 @@ function socialPage(epoch){
  const reload=()=>{update();if(onlineDesk)refreshIntel('news').then(feed)};
  $('xRefresh').onclick=reload;
  list();profile();feed();reload();
- if(onlineDesk){interval=setInterval(update,5000);refreshNews=setInterval(()=>refreshIntel('news').then(feed),60000)}
- stopDesk=()=>{deskEpoch++;clearInterval(interval);clearInterval(refreshNews)}
+ let truthTimer=0,truthOpen=false;
+ async function truth(){
+  if(epoch!==deskEpoch)return;
+  const box=$('truthBox');if(!box)return;
+  let d=null;
+  if(onlineDesk)try{const r=await fetch('/extra/truth',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(15000)});if(r.ok)d=await r.json()}catch{}
+  if(epoch!==deskEpoch)return;
+  const rows=d?.rows||[],show=truthOpen?rows.slice(0,15):rows.slice(0,3);
+  const head=`<div class="between mb"><div class="flex"><h2>트럼프 · 트루스 소셜</h2><span class="tag">원문</span></div><small class="hint">${d?.at?when(d.at)+' KST 조회 · 1분마다':''}</small></div>`;
+  if(!rows.length){box.innerHTML=head+`<p class="hint">${onlineDesk?'불러오지 못했습니다. 1분 뒤 다시 시도합니다.':'서버 실행 시에만 표시됩니다.'}</p>`;return}
+  box.innerHTML=head+show.map(r=>`<article class="post truthPost"><div class="between"><small>${when(r.t)} KST${r.removed?' · <span class="neg">삭제됨</span>':''}</small><small>${[r.url&&outgoing(r.url,'원문'),r.archive&&outgoing(r.archive,'보관본')].filter(Boolean).join(' · ')}</small></div><p>${r.text?esc(r.text).replace(/\n/g,'<br>'):'<span class="hint">글 없이 사진·영상만 올린 게시물</span>'}${r.media&&r.text?` <span class="hint">· 사진·영상 ${r.media}개</span>`:''}</p></article>`).join('')
+   +`<div class="between mt"><small class="hint">${esc(d.source)}. 보관 사이트를 거쳐 몇 분 늦을 수 있습니다.</small>${rows.length>3?button('truthMore',truthOpen?'접기':'더 보기 ('+Math.min(15,rows.length)+'개)'):''}</div>`;
+  if($('truthMore'))$('truthMore').onclick=()=>{truthOpen=!truthOpen;truth()};
+ }
+ truth();
+ if(onlineDesk){interval=setInterval(update,5000);refreshNews=setInterval(()=>refreshIntel('news').then(feed),60000);truthTimer=setInterval(truth,60000)}
+ stopDesk=()=>{deskEpoch++;clearInterval(interval);clearInterval(refreshNews);clearInterval(truthTimer)}
 }
 const connectedBot=!!document.querySelector('meta[name=qd-bot][content=connected]');
 let lastBotFile=null;

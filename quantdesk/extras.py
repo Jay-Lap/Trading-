@@ -187,7 +187,51 @@ def scanner(top=30):
                         f=f, fz=zscore(rates[:-1], f) if f is not None else None, oi=ois[-1] if ois else None, oi24=oi24))
     return dict(rows=out, source='Binance USDⓈ-M 공개 API · 코인 무기한 거래대금 상위 %d개' % top)
 
+# Trump's Truth Social posts. truthsocial.com refuses server requests (403), so this reads the public
+# archive feed at trumpstruth.org, which mirrors each post with a link back to the original.
+TRUTH_FEED = 'https://trumpstruth.org/feed'
+NS = {'truth': 'https://truthsocial.com/ns', 'ext': 'https://www.trumpstruth.org/rss-extensions', 'media': 'http://search.yahoo.com/mrss/'}
+
+def strip_html(s):
+    from html import unescape
+    s = re.sub(r'<\s*br\s*/?>|</p>', '\n', s or '', flags=re.I)
+    s = re.sub(r'<[^>]+>', '', s)
+    return re.sub(r'\n{3,}', '\n\n', unescape(s)).strip()
+
+def parse_truth(raw, limit=30):
+    import xml.etree.ElementTree as ET
+    from email.utils import parsedate_to_datetime
+    if b'<!ENTITY' in raw[:4096]:
+        raise ValueError('entity')
+    out = []
+    for it in ET.fromstring(raw).iter('item'):
+        try:
+            t = int(parsedate_to_datetime(it.findtext('pubDate')).timestamp() * 1000)
+        except (TypeError, ValueError):
+            continue
+        if t > now_ms() + 60_000:
+            continue
+        url = (it.findtext('truth:originalUrl', namespaces=NS) or '').strip()
+        if not url.startswith('https://truthsocial.com/'):
+            url = ''
+        link = (it.findtext('link') or '').strip()
+        if not link.startswith('https://www.trumpstruth.org/'):
+            link = ''
+        imgs = [m.get('url') for m in it.findall('media:content', NS) if (m.get('url') or '').startswith('https://')]
+        text = strip_html(it.findtext('description'))
+        # image-only posts carry just the attachment link as text
+        text = '\n'.join(l for l in text.split('\n') if not re.fullmatch(r'https?://\S+', l.strip())).strip()
+        out.append(dict(t=t, text=text[:5000], url=url, archive=link, media=len(imgs),
+                        kind=(it.findtext('ext:postType', namespaces=NS) or '').strip()[:20],
+                        removed=(it.findtext('ext:removed', namespaces=NS) or '').strip().lower() == 'true'))
+    out.sort(key=lambda r: -r['t'])
+    return out[:limit]
+
+def truth():
+    return dict(rows=parse_truth(fetch(TRUTH_FEED)), source='Truth Social @realDonaldTrump · trumpstruth.org 공개 보관 피드')
+
 ROUTES = [
+    (r'truth', 60, truth),
     (r'sentiment', 300, sentiment),
     (r'options/(BTC|ETH)', 120, options),
     (r'scanner', 300, scanner),

@@ -301,3 +301,5 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .gHowc,.gNumc{margin-top:0}
 @media(max-width:640px){.forms button,.forms .primary{height:42px;min-height:42px;box-sizing:border-box}}
 @media(max-width:640px){.tools>button{height:42px;min-height:42px;box-sizing:border-box}}
+.truthPost{border-top:1px solid #222d39;padding:11px 0}.truthPost:first-of-type{border-top:0;padding-top:2px}
+.truthPost p{margin:6px 0 0;font-size:14px;line-height:1.65;color:#d6e1ee;overflow-wrap:anywhere}
