@@ -289,7 +289,7 @@ function botPage(){
   statusTop(d.demo?'데모 데이터':isFile?'파일 분석':lag?'봇 응답 없음'+(age!=null?' '+age+'분':''):'봇 정상 작동',!lag);
   $('botMessage').textContent=(d.demo?'데모용 예시 데이터입니다. 실제 계좌·실제 거래가 아닙니다':isFile?'사용자 제공 파일 · 실시간 연결 없음':d.stale?'봇 기록이 늦습니다 · 마지막 기록 '+safeTime(s.time)+' KST':'자동 갱신 30초 · 봇 기록 '+safeTime(s.time)+' KST')+' · 읽기 전용 (주문 기능 없음)';
   botPlots.length=0;lastShown=d;
-  if(botView===1){$('botSummary').innerHTML=botAlerts(d)+botFun(d);for(const [id,pts,lines,f] of botPlots)if($(id))plotIn($(id),pts,lines,false,false,false,true,f);funPrice(d);return}
+  if(botView===1){$('botSummary').innerHTML=botAlerts(d)+botFun(d);for(const [id,pts,lines,f] of botPlots)if($(id))plotIn($(id),pts,lines,false,false,false,true,f);funPrice(d);if($('funRange'))setSeg('funRange',i=>{funRange=i;setPrefs('funRange',i);show(d)});return}
   $('botSummary').innerHTML=botAlerts(d)+botKpis(d)+botPositions(d)+
    `<div class="row2 mt"><section class="panel"><h2 class="mb">잔고 흐름 <small>USDT · 청산된 거래 기준</small></h2>${botEquity(d)}</section>
    <section class="panel"><h2 class="mb">위원회 판단 흐름 <small>확신 점수</small></h2>${botConviction(d)}</section></div>
@@ -348,7 +348,7 @@ function botPage(){
 }
 // Character view: the same real bot records, drawn as a cute "AI desk". Display only.
 let botView=getPrefs('botView',0)===1?1:0;
-const funKlines={sym:'',t:0,rows:null};
+const funKlines={key:'',t:0,rows:null};let funRange=getPrefs('funRange',0)===1?1:0;
 function funEqPts(d){
  const closes=d.journal.filter(t=>t.event==='CLOSE'&&Number.isFinite(t.pnl)&&botMs(t.time)).slice().sort((a,b)=>botMs(a.time)-botMs(b.time));
  const e=botNum(d.status?.equity),base=d.startEquity??(e!=null?e-sum(closes.map(t=>t.pnl)):0);
@@ -359,7 +359,7 @@ function funEqPts(d){
  return pts
 }
 const funMood=s=>s==='bullish'||s>0?'up':s==='bearish'||s<0?'down':'flat';
-const funHM=t=>Number.isFinite(t)?when(t).slice(11,16):'—';
+const funHM=t=>{if(!Number.isFinite(t))return '—';const w=when(t);return w.slice(0,10)===when(Date.now()).slice(0,10)?w.slice(11,16):w.slice(5,10).replace('-','/')+' '+w.slice(11,16)};
 function funAgents(d){
  const s=d.status||{},x=d.decisions[0],p=d.positions[0],sen=d.sentiment[0];
  const vote=a=>x?.votes?.find(v=>v.a===a);
@@ -380,7 +380,7 @@ function funLog(d){
  for(const j of d.journal.slice(0,6))rows.push({t:botMs(j.time),who:j.event==='CLOSE'?'exit':'chief',name:j.event==='CLOSE'?'청산':'위원장',text:j.event==='OPEN'?`${(j.symbol||'').replace('USDT','')} ${j.side==='SELL'?'숏':'롱'} 진입 @ ${price(botNum(j.price))}`:j.event==='CLOSE'?`${(j.symbol||'').replace('USDT','')} 청산 ${Number.isFinite(j.pnl)?botSign(j.pnl,2)+' USDT':''}`:esc(j.event)});
  return rows.filter(r=>r.t).sort((a,b)=>b.t-a.t).slice(0,9)
 }
-const funFace=(a,active)=>`<div class="fAgent ${active?'on':''}"><div class="fBlob f-${a.k} m-${a.mood}"><i class="fEye"></i><i class="fEye"></i><b class="fMouth"></b></div><span class="fName">${esc(a.name)}</span><small class="fSay">${esc(a.say)}</small></div>`;
+const funFace=(a,active)=>`<div class="fAgent ${active?'on':''}">${active?'<em class="fNow">방금</em>':''}<div class="fBlob f-${a.k} m-${a.mood}"><i class="fEye"></i><i class="fEye"></i><b class="fMouth"></b></div><span class="fName">${esc(a.name)}</span><small class="fSay">${esc(a.say)}</small></div>`;
 function botFun(d){
  const s=d.status||{},e=botNum(s.equity),start=d.startEquity,p=d.positions[0];
  const net=start&&e!=null?e-start:null,roi=start&&e!=null?e/start-1:null;
@@ -388,28 +388,37 @@ function botFun(d){
  const head=p?`${p.symbol.replace('USDT','')} ${p.side==='LONG'?'롱':'숏'} 보유 중 · 지금 ${botSign(botNum(p.pnl),2)} USDT`:'포지션 없음 · 신호 기다리는 중';
  botPlots.push(['funEq',funEqPts(d).map(q=>({t:q.t})),[{v:funEqPts(d).map(q=>q.v),name:'잔고',color:'#55E2BD',fill:true,width:2}],v=>fmt(v,2)]);
  return `<div class="fun">
- <div class="fTop"><div class="fLogo"><i class="fEye"></i><i class="fEye"></i></div><div><b>${esc(head)}</b><small>${d.stale?'봇 응답 늦음':'에이전트 '+agents.length+'명 작동 중'} · ${esc(s.tier||'')}</small></div></div>
+ <div class="fTop"><div class="fLogo"><i class="fEye"></i><i class="fEye"></i></div><div class="fHead"><b>${esc(head)}</b><small><span class="fDot ${d.stale?'off':''}"></span>${d.stale?'봇 응답 늦음':'에이전트 '+agents.length+'명 작동 중'}${s.tier?' · '+esc(s.tier):''}</small></div><div class="fMini ${paint(roi)}"><small>수익률</small><b>${pct(roi,1)}</b></div></div>
  <section class="fCard"><div class="between mb"><h2>AI 데스크</h2><small class="hint">초록 = 사자 · 빨강 = 팔자 · 회색 = 중립</small></div><div class="fDesk">${agents.map(a=>funFace(a,a.k===active)).join('')}</div></section>
- <section class="fCard"><div class="between mb"><h2>${esc(p?p.symbol.replace('USDT','')+'/USDT':'SOL/USDT')} <small>15분봉 · 하루</small></h2><small id="funPx" class="hint"></small></div><div id="funPrice" class="chart smallchart"><canvas aria-label="가격 차트"></canvas><div class="tip"></div></div>
- <p class="hint">점선: 진입가(회색) · 손절(빨강) · 익절(초록)</p></section>
+ <section class="fCard"><div class="between mb"><h2>${esc(p?p.symbol.replace('USDT','')+'/USDT':'SOL/USDT')}</h2><div class="flex"><b id="funPx" class="fPx"></b>${segments('funRange',['하루','1주'],funRange)}</div></div><div id="funPrice" class="chart smallchart"><canvas aria-label="가격 차트"></canvas><div class="tip"></div></div>
+ <div class="fKey"><span><i style="background:#99a9bc"></i>진입가</span><span><i style="background:#ff7886"></i>손절</span><span><i style="background:#55e2bd"></i>익절</span><small>${funRange?'1시간봉 · 최근 1주':'15분봉 · 최근 하루'}</small></div></section>
  <section class="fCard"><div class="between"><h2>지갑 잔고</h2><small class="hint">시작 ${fmt(start)} USDT</small></div>
   <div class="fBal ${paint(net)}">${fmt(e)} <em>USDT</em></div>
   <div class="fNums"><div><small>순손익</small><b class="${paint(net)}">${botSign(net,2)}</b></div><div><small>수익률</small><b class="${paint(roi)}">${pct(roi,2)}</b></div><div><small>거래 수</small><b>${s.perf?.trades??'—'}</b></div><div><small>최고치 대비</small><b class="${paint(s.equityPeak&&e?e/s.equityPeak-1:null)}">${s.equityPeak&&e?pct(e/s.equityPeak-1,1):'—'}</b></div></div>
   ${chartBox(true,'funEq')}</section>
  <div class="row2"><section class="fCard"><h2 class="mb">봇 일지</h2>${log.map(r=>`<div class="fLog"><small>${funHM(r.t)}</small><span class="fTag f-${r.who}">${esc(r.name)}</span><span>${esc(r.text)}</span></div>`).join('')||'<p class="hint">기록 없음</p>'}</section>
- <section class="fCard"><h2 class="mb">포지션</h2>${p?(()=>{const entry=botNum(p.entry),mark=botNum(p.mark);return `${metricRow('방향',p.side==='LONG'?'롱 · 오르면 수익':'숏 · 내리면 수익')}${metricRow('수량',fmt(botNum(p.qty),4)+'개')}${metricRow('진입가 → 현재가',price(entry)+' → '+price(mark))}${metricRow('손절 / 익절','<span class="neg">'+price(botNum(p.stop))+'</span> / <span class="pos">'+price(botNum(p.takeProfit))+'</span>')}${metricRow('지금 손익',badgeVal(botNum(p.pnl),botSign(botNum(p.pnl),3)+' USDT'))}`})():'<p class="hint">지금은 포지션이 없습니다.</p>'}</section></div>
+ <section class="fCard"><h2 class="mb">포지션</h2>${p?(()=>{const entry=botNum(p.entry),mark=botNum(p.mark);return `${metricRow('방향',p.side==='LONG'?'롱 · 오르면 수익':'숏 · 내리면 수익')}${metricRow('수량',fmt(botNum(p.qty),4)+'개')}${metricRow('진입가 → 현재가',price(entry)+' → '+price(mark))}${metricRow('손절 / 익절','<span class="neg">'+price(botNum(p.stop))+'</span> / <span class="pos">'+price(botNum(p.takeProfit))+'</span>')}${metricRow('지금 손익',badgeVal(botNum(p.pnl),botSign(botNum(p.pnl),3)+' USDT'))}${funBar(p)}`})():'<p class="hint">지금은 포지션이 없습니다.</p>'}</section></div>
  <p class="hint mt">${d.demo?'데모용 예시 데이터로 그린 화면입니다.':'실제 봇 기록으로만 그린 화면입니다. 지어낸 숫자는 없습니다.'} 읽기 전용.</p></div>`
+}
+function funBar(p){
+ const st=botNum(p.stop),tp=botNum(p.takeProfit),mk=botNum(p.mark),en=botNum(p.entry);
+ if(st==null||tp==null||mk==null||en==null||st===tp)return '';
+ const at=x=>Math.max(0,Math.min(100,(x-st)/(tp-st)*100));
+ return `<div class="fBar"><span style="width:${at(mk).toFixed(1)}%"></span><i style="left:${at(en).toFixed(1)}%"></i><b style="left:${at(mk).toFixed(1)}%"></b></div><div class="between fBarLab"><small class="neg">손절</small><small>익절까지 ${fmt(Math.abs(mk-tp)/mk*100,1)}% · 손절까지 ${fmt(Math.abs(st-mk)/mk*100,1)}%</small><small class="pos">익절</small></div>`
 }
 async function funPrice(d){
  const host=$('funPrice');if(!host)return;
  const p=d.positions[0],sym=p?.symbol||'SOLUSDT';
  try{
-  if(funKlines.sym!==sym||Date.now()-funKlines.t>60000||!funKlines.rows){
-   const raw=await publicData(`/fapi/v1/klines?symbol=${sym}&interval=15m&limit=96`);
-   funKlines.rows=raw.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]}));funKlines.sym=sym;funKlines.t=Date.now()
+  const tf=funRange?'1h':'15m',key=sym+tf;
+  if(funKlines.key!==key||Date.now()-funKlines.t>60000||!funKlines.rows){
+   // the server only relays limit=600 requests
+   const raw=await publicData(`/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=600`);
+   if(!Array.isArray(raw)||!raw.length)throw Error();
+   funKlines.rows=raw.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]}));funKlines.key=key;funKlines.t=Date.now()
   }
   if(!$('funPrice'))return;
-  const a=funKlines.rows,flat=v=>a.map(()=>v),lines=[];
+  const a=funKlines.rows.slice(funRange?-168:-96),flat=v=>a.map(()=>v),lines=[];
   if(p){const en=botNum(p.entry),st=botNum(p.stop),tp=botNum(p.takeProfit);
    if(en!=null)lines.push({v:flat(en),name:'진입',color:'#99a9bc',dash:[4,4],width:1});
    if(st!=null)lines.push({v:flat(st),name:'손절',color:'#ff7886',dash:[4,4],width:1});
