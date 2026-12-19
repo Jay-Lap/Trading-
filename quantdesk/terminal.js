@@ -413,8 +413,15 @@ async function funPrice(d){
   const tf=funRange?'1h':'15m',key=sym+tf;
   if(funKlines.key!==key||Date.now()-funKlines.t>60000||!funKlines.rows){
    // the server only relays limit=600 requests
-   const raw=await publicData(`/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=600`);
-   if(!Array.isArray(raw)||!raw.length)throw Error();
+   const q=`/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=600`;
+   let raw;
+   try{raw=await publicData(q)}
+   catch(e){
+    // second route: the dashboard's own read-only Binance relay
+    if(!connectedBot)throw e;
+    const r=await fetch('/bapi'+q,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Object.assign(Error('relay'),{status:r.status});raw=await r.json()
+   }
+   if(!Array.isArray(raw)||!raw.length)throw Error('empty');
    funKlines.rows=raw.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]}));funKlines.key=key;funKlines.t=Date.now()
   }
   if(!$('funPrice'))return;
@@ -424,6 +431,10 @@ async function funPrice(d){
    if(st!=null)lines.push({v:flat(st),name:'손절',color:'#ff7886',dash:[4,4],width:1});
    if(tp!=null)lines.push({v:flat(tp),name:'익절',color:'#55e2bd',dash:[4,4],width:1})}
   plotIn($('funPrice'),a,lines,true,false,false,true);
-  const last=a.at(-1);$('funPx').textContent='지금 '+price(last.c)
- }catch{if($('funPx'))$('funPx').textContent='가격을 불러오지 못했습니다'}
+  const last=a.at(-1);$('funPx').textContent='지금 '+price(last.c);$('funPx').title=''
+ }catch(e){
+  if($('funPx'))$('funPx').textContent='가격을 불러오지 못했습니다';
+  const tip=$('funPrice')?.querySelector('.tip');if(tip){tip.style.cssText='display:block;position:absolute;left:12px;top:12px;opacity:1';tip.textContent='차트 오류: '+(e?.status?'HTTP '+e.status:e?.message||'알 수 없음')+' · 잠시 후 다시 시도합니다'}
+  funKlines.t=0
+ }
 }
